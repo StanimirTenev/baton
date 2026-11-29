@@ -348,7 +348,9 @@ def stage_page(logbook: Path, text: str, entry: str, since: float) -> Path:
     page = (f'<!doctype html><html lang="en"><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width,initial-scale=1">'
             f"<title>{e(folder.name)}</title><style>{board.CSS}"
-            "pre{white-space:pre-wrap;font:inherit;margin:0}</style></head><body>"
+            "pre{white-space:pre-wrap;font:inherit;margin:0}"
+            # Sentences, not tracked capitals (row 225); the board's own h2 is left as it is.
+            "h2{font-size:14px;text-transform:none;letter-spacing:0}</style></head><body>"
             f'<div class="wrap"><h1>{e(folder.name)}</h1>'
             f'<div class="sub">{e(str(logbook))}</div>'
             + (f'<div class="card">{head}</div>' if head else "")

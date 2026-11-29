@@ -1546,8 +1546,8 @@ svg.i{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-widt
 @media (max-width:1020px){.wrap{grid-template-columns:280px minmax(0,1fr)}.right{grid-column:1 / -1}}
 @media (max-width:720px){.wrap{grid-template-columns:1fr;padding-top:12px}.top .hide-sm{display:none}}
 .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:16px}
-.card h2{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:0 0 12px;font-weight:600;display:flex;align-items:center;gap:8px}
-.card h2 .count{margin-left:auto;text-transform:none;letter-spacing:0}
+.card h2{font-size:14px;color:var(--muted);margin:0 0 12px;font-weight:600;display:flex;align-items:center;gap:8px}
+.card h2 .count{margin-left:auto}
 .av{width:56px;height:56px;border-radius:50%;display:grid;place-items:center;background:var(--accent);flex:none}
 .av svg{stroke:#fff;width:26px;height:26px}
 .prof-head{display:flex;gap:12px;align-items:center}
@@ -1592,7 +1592,7 @@ a.btn{text-decoration:none;color:inherit} a.btn.primary{color:#fff}
 .pending{display:flex;flex-direction:column;gap:6px;margin-top:12px;padding:8px 10px;border-radius:10px;background:var(--turn);border:1px solid var(--turn-line);color:var(--turn-text);font-size:13px}
 .soon{background:var(--card-2);border-style:dashed}
 .term{font-family:var(--mono);font-size:12.5px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;line-height:1.65;white-space:pre-wrap}
-.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(20px);background:var(--text);color:var(--bg);padding:8px 14px;border-radius:10px;font-size:14px;opacity:0;transition:.2s;pointer-events:none}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(20px);background:var(--text);color:var(--bg);padding:8px 14px;border-radius:10px;font-size:14px;opacity:0;transition:opacity .2s, transform .2s;pointer-events:none}
 .toast.on{opacity:1;transform:translateX(-50%)}
 .foot{grid-column:1 / -1;text-align:center;font-size:12px;color:var(--muted)}
 </style>
