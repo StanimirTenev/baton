@@ -48,7 +48,6 @@ def test_after_an_update_the_agent_is_told_what_is_new(tmp_path):
                  "A long stretch with no moment gets frames too.",
                  "A build killed outright leaves nothing behind.",
                  "Every tool speaks UTF-8 on a cp1252 console.",
-                 "The first entry of a new logbook",
                  "Card headings as sentences.",
                  "A PreCompact hook can steer the summary.",
                  "Not claimed:"):

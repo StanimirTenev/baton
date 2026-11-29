@@ -39,10 +39,10 @@ What changed in each version of [Baton](README.md), newest first. The notes of a
   `—`). His fix, tested at his end, is now in all 17 command-line tools in `tools/` (the old
   names run them): stdin, stdout and stderr in UTF-8, errors replaced, before anything is parsed.
   `baton_shared.py` did it for output only and `baton_move.py` only replaced errors; both are the
-  same as the rest now. Tested per tool with `PYTHONIOENCODING=cp1252`.
-- **The first entry of a new logbook**, the issue's other note (`no dated entry to insert in front
-  of`), was fixed in v3.22.0 (row 65); the issue's copy is older. A test now writes one through
-  the issue's own path: piped, `--title`, a cp1252 console.
+  same as the rest now. Tested per tool with `PYTHONIOENCODING=cp1252`. The issue's other note,
+  the first entry of a new logbook (`no dated entry to insert in front of`), was fixed in v3.22.0
+  (row 65); the issue's copy is older. A test now writes one through the issue's own path: piped,
+  `--title`, a cp1252 console.
 - **Card headings as sentences.** Row 225: unslop-anything's detector (`detect.js` v3.2.0), run
   on Baton's page and on the entry page, named the headings in tracked capitals
   (`text-transform:uppercase; letter-spacing:.06em`) and `.toast{transition:.2s}`, a transition
@@ -53,7 +53,7 @@ What changed in each version of [Baton](README.md), newest first. The notes of a
 - **A PreCompact hook can steer the summary.** Row 211: docs/how-it-works.md, the docstring of
   `compacted()` and tests/test_compact.py said a PreCompact hook can only block a compaction.
   Claude Code's hooks reference: one that exits 0 without blocking has its stdout used as
-  instructions for the compaction summary. Corrected. Baton still ships no PreCompact hook; it
+  instructions for the compaction summary (its `systemMessage` is discarded). Corrected. Baton still ships no PreCompact hook; it
   speaks to the agent after compaction, through SessionStart with `source: "compact"`.
 - **Not claimed:** no run on Windows of these fixes -- the cp1252 console is simulated, and the
   recorder's are tested on Linux only. `write_entry()` called from Python prints through the

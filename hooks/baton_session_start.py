@@ -2886,8 +2886,8 @@ def compacted(own: dict) -> str:
 
     Promised publicly on 2026-10-03. Not in a PreCompact hook: one can block the compaction, and
     one that exits 0 without blocking has its stdout used as instructions for the compaction
-    summary (code.claude.com/docs/en/hooks#precompact) -- it shapes the summary, it does not speak
-    to the agent after it. Baton ships no PreCompact hook (yet). So the reminder comes right after,
+    summary, and its `systemMessage` is discarded (code.claude.com/docs/en/hooks#precompact).
+    Baton ships no PreCompact hook (yet). So the reminder comes right after,
     while the summary still holds what was done. Not the board: before v3.12.0 this case got
     the whole board again, with the instruction to open the next reply with it."""
     root, name = config()

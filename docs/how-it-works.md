@@ -689,8 +689,8 @@ holding this session's unrecorded work, and does **not** show the board again.
 
 It happens at SessionStart with `source: "compact"`, not in a PreCompact hook. A PreCompact hook
 can block the compaction, and one that exits 0 without blocking has its stdout used by Claude Code
-as instructions for the compaction summary ([hooks reference](https://code.claude.com/docs/en/hooks#precompact)):
-it can shape what the summary keeps, not speak to the agent after it. Baton does not ship a
+as instructions for the compaction summary; its `systemMessage` is discarded
+([hooks reference](https://code.claude.com/docs/en/hooks#precompact)). Baton does not ship a
 PreCompact hook (yet); it speaks to the agent right after the compaction, through SessionStart.
 
 ## A session that touched no task folder

@@ -371,7 +371,7 @@ All of it: [the ledger](docs/how-it-works.md#the-ledger-an-older-entry-edited-is
 
 ## Show the screen: a recording into the task folder
 
-Show the agent your screen and talk; it gets a text it can read. Since this release
+Show the agent your screen and talk; it gets a text it can read. Since v3.49.0
 `tools/baton_record.py` turns a live recording, or a video you already have, into
 `<task folder>/zapisi/<YYYY-MM-DD_HHMM>/zapis.md`: the source, the duration, the transcript with
 `[mm:ss]` stamps, the moments (a scene change, or a cue word said: "look", "here", "тук", "виж"
