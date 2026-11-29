@@ -170,7 +170,19 @@ def push() -> int:
     return 0
 
 
+def _utf8_console() -> None:
+    """GitHub issue #3: on a cp1252 console (Windows) `--help` crashed on a character cp1252 lacks,
+    and an entry piped on stdin was read as cp1252, garbled in silence. UTF-8 both ways; what the
+    console cannot show is replaced, never a crash."""
+    for stream in (sys.stdin, sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError, OSError):
+            pass
+
+
 def main(argv: list | None = None) -> int:
+    _utf8_console()
     ap = argparse.ArgumentParser(description="Baton's ledger of logbook entries.")
     sub = ap.add_subparsers(dest="cmd", required=True)
     v = sub.add_parser("verify", help="the ledger against the logbooks as they are now")

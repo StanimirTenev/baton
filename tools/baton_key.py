@@ -65,7 +65,19 @@ def store(key: str) -> None:
     os.chmod(ENV, 0o600)
 
 
+def _utf8_console() -> None:
+    """GitHub issue #3: on a cp1252 console (Windows) `--help` crashed on a character cp1252 lacks,
+    and an entry piped on stdin was read as cp1252, garbled in silence. UTF-8 both ways; what the
+    console cannot show is replaced, never a crash."""
+    for stream in (sys.stdin, sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError, OSError):
+            pass
+
+
 def main(argv=None) -> int:
+    _utf8_console()
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--check", action="store_true", help="check the stored key; prints no key")
     args = parser.parse_args(argv)

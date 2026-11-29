@@ -237,7 +237,19 @@ def render(rows: list[dict], root: Path, today: date, lang: str = "en") -> str:
             "<div class=\"wrap\">" + "\n".join(parts) + "</div></body></html>")
 
 
+def _utf8_console() -> None:
+    """GitHub issue #3: on a cp1252 console (Windows) `--help` crashed on a character cp1252 lacks,
+    and an entry piped on stdin was read as cp1252, garbled in silence. UTF-8 both ways; what the
+    console cannot show is replaced, never a crash."""
+    for stream in (sys.stdin, sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError, OSError):
+            pass
+
+
 def main(argv: list[str] | None = None) -> int:
+    _utf8_console()
     ap = argparse.ArgumentParser(description="A board of the Baton tasks, as one local HTML file.")
     ap.add_argument("--out", default="tablo.html", help="where to write it")
     ap.add_argument("--open", action="store_true", help="open it in the browser afterwards")

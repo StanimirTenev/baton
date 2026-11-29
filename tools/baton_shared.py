@@ -861,14 +861,21 @@ def list_text() -> str:
     return "\n".join(out)
 
 
-def main(argv=None) -> int:
-    # Windows with a cp1251/cp1252 console or a pipe (how an agent runs it) cannot encode ✓ and
-    # crashed `read` (two-machine test, 24.11.2026).
-    for stream in (sys.stdout, sys.stderr):
+def _utf8_console() -> None:
+    """GitHub issue #3: on a cp1252 console (Windows) `--help` crashed on a character cp1252 lacks,
+    and an entry piped on stdin was read as cp1252, garbled in silence. UTF-8 both ways; what the
+    console cannot show is replaced, never a crash."""
+    for stream in (sys.stdin, sys.stdout, sys.stderr):
         try:
             stream.reconfigure(encoding="utf-8", errors="replace")
         except (AttributeError, ValueError, OSError):
             pass
+
+
+def main(argv=None) -> int:
+    # Windows with a cp1251/cp1252 console or a pipe (how an agent runs it) cannot encode ✓ and
+    # crashed `read` (two-machine test, 24.11.2026).
+    _utf8_console()
     p = argparse.ArgumentParser(description="Shared tasks with a friend, on one network.")
     p.add_argument("--identity", help="the identity folder (default: BATON_IDENTITY, else ~/.claude/baton/identity)")
     sub = p.add_subparsers(dest="cmd")

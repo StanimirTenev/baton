@@ -730,7 +730,19 @@ def verify(args) -> int:
     return 0
 
 
+def _utf8_console() -> None:
+    """GitHub issue #3: on a cp1252 console (Windows) `--help` crashed on a character cp1252 lacks,
+    and an entry piped on stdin was read as cp1252, garbled in silence. UTF-8 both ways; what the
+    console cannot show is replaced, never a crash."""
+    for stream in (sys.stdin, sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError, OSError):
+            pass
+
+
 def main(argv=None) -> int:
+    _utf8_console()
     ap = argparse.ArgumentParser(description="Move the agent's world to a new computer.")
     sub = ap.add_subparsers(dest="cmd", required=True)
     i = sub.add_parser("inventory", help="list what the agent's work depends on (read-only)")
@@ -747,11 +759,6 @@ def main(argv=None) -> int:
     v.add_argument("--manifest", required=True)
     v.add_argument("--home", help="the target home (default: this user's)")
     args = ap.parse_args(argv)
-    if hasattr(sys.stdout, "reconfigure"):
-        try:
-            sys.stdout.reconfigure(errors="replace")
-        except Exception:
-            pass
     return {"inventory": inventory, "restore": restore, "verify": verify}[args.cmd](args)
 
 

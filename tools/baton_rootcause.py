@@ -76,7 +76,19 @@ def check(base: str, tests: list[str], tests_dir: str = "tests", repo: Path | No
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+def _utf8_console() -> None:
+    """GitHub issue #3: on a cp1252 console (Windows) `--help` crashed on a character cp1252 lacks,
+    and an entry piped on stdin was read as cp1252, garbled in silence. UTF-8 both ways; what the
+    console cannot show is replaced, never a crash."""
+    for stream in (sys.stdin, sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError, OSError):
+            pass
+
+
 def main(argv: list[str] | None = None) -> int:
+    _utf8_console()
     ap = argparse.ArgumentParser(description="Does each test fail on the base and pass here?")
     ap.add_argument("base", help="the commit without the fix, e.g. main or HEAD~1")
     ap.add_argument("tests", nargs="+", help="test files or ids (file::name)")

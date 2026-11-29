@@ -1426,7 +1426,19 @@ def ensure(cfg: Config, argv_tail: list, open_it: bool) -> dict:
     return {"url": st["url"], "opened": bool(open_it and open_url(st["url"]))}
 
 
+def _utf8_console() -> None:
+    """GitHub issue #3: on a cp1252 console (Windows) `--help` crashed on a character cp1252 lacks,
+    and an entry piped on stdin was read as cp1252, garbled in silence. UTF-8 both ways; what the
+    console cannot show is replaced, never a crash."""
+    for stream in (sys.stdin, sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError, OSError):
+            pass
+
+
 def main(argv=None) -> int:
+    _utf8_console()
     p = argparse.ArgumentParser(description="Baton's page on 127.0.0.1, and friend invitations.")
     p.add_argument("--serve", action="store_true", help="run the page server here and print its link")
     p.add_argument("--no-open", action="store_true", help="with --serve: do not open the browser")
