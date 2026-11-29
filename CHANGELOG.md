@@ -2,12 +2,13 @@
 
 What changed in each version of [Baton](README.md), newest first. The notes of a version are also its GitHub release notes.
 
-**Unreleased** — show the screen: a recording, or a video you have, becomes zapis.md in the task folder
+**v3.49.0** — show the screen: a recording, or a video you have, becomes zapis.md in the task folder; every tool speaks UTF-8 on a Windows console
 
 - **`tools/baton_record.py`** (`import <video>`, `start`, `status`, `stop`) and the skill
   `/baton-record`: `<task>/zapisi/<YYYY-MM-DD_HHMM>/zapis.md` with the source, the duration, the
   transcript with `[mm:ss]` stamps, the moments (ffmpeg's scene changes and cue words said, in
-  English and Bulgarian, merged within 2 s, at most 30, evenly spaced when none) and one frame each
+  English and Bulgarian, merged within 2 s, at most 30, evenly spaced when none, and in any stretch
+  over 15 s without one) and one frame each
   in `frames/`. The idea is Clipy's; none of its code. Python's own library and ffmpeg only.
 - **Live capture is two commands**, because an agent's shell call times out: `start` runs ffmpeg
   detached into `<temp>/baton-record-<user>/` (mode 700 on POSIX, never the task folder, where Stop would
@@ -21,6 +22,42 @@ What changed in each version of [Baton](README.md), newest first. The notes of a
   With none, the frames and times are written and zapis.md names what was looked for.
 - **The video stays out of the task folder** unless `--keep-video`. The ledger and shared tasks
   carry logbook entries only, so frames and video never reach them.
+- **A long stretch with no moment gets frames too.** Row 227, found in the Windows test (29.11): a
+  77 s recording, the sound captured, no speech engine -- one scene change at 00:02, so one frame
+  and nothing to the end. The interval frames ran only when nothing at all was detected. Now every
+  stretch over 15 s without a moment, the start and the tail included, gets frames that split it,
+  labelled `interval (no moment for 15 s)`, within the 30; they never push out a moment found.
+- **A build killed outright leaves nothing behind.** A `stop` or `import` killed mid-way never
+  reached its cleanup: its `build-*` folder, the whole sound as `audio.wav`, stayed in the state
+  folder. The folder now carries its build's pid; the next `start`, `stop` or `import` removes it
+  once that process is gone and leaves a build still running alone. A folder left before this
+  (no pid in its name) is not removed: delete it by hand.
+- **Every tool speaks UTF-8 on a cp1252 console.** GitHub issue #3, by Bradley237 (Windows 10,
+  Python 3.14): `tools/baton_entry.py --help` crashed with UnicodeEncodeError, and an entry piped
+  on stdin (`-`) was read as cp1252 -- `café —` reached LOGBOOK.md as `cafÃ© â€”`, in silence.
+  Measured here: the character `--help` could not write is the `⚠️` in its text (cp1252 has
+  `—`). His fix, tested at his end, is now in all 17 command-line tools in `tools/` (the old
+  names run them): stdin, stdout and stderr in UTF-8, errors replaced, before anything is parsed.
+  `baton_shared.py` did it for output only and `baton_move.py` only replaced errors; both are the
+  same as the rest now. Tested per tool with `PYTHONIOENCODING=cp1252`.
+- **The first entry of a new logbook**, the issue's other note (`no dated entry to insert in front
+  of`), was fixed in v3.22.0 (row 65); the issue's copy is older. A test now writes one through
+  the issue's own path: piped, `--title`, a cp1252 console.
+- **Card headings as sentences.** Row 225: unslop-anything's detector (`detect.js` v3.2.0), run
+  on Baton's page and on the entry page, named the headings in tracked capitals
+  (`text-transform:uppercase; letter-spacing:.06em`) and `.toast{transition:.2s}`, a transition
+  on every property. The headings are sentences in the body face, 14px, without tracking; the
+  toast moves only `opacity` and `transform`. Its third finding, `:hover` on the buttons, is
+  feedback with nothing hidden behind it, and stays. The HTML board (`tools/baton_board.py`)
+  keeps its own headings.
+- **A PreCompact hook can steer the summary.** Row 211: docs/how-it-works.md, the docstring of
+  `compacted()` and tests/test_compact.py said a PreCompact hook can only block a compaction.
+  Claude Code's hooks reference: one that exits 0 without blocking has its stdout used as
+  instructions for the compaction summary. Corrected. Baton still ships no PreCompact hook; it
+  speaks to the agent after compaction, through SessionStart with `source: "compact"`.
+- **Not claimed:** no run on Windows of these fixes -- the cp1252 console is simulated, and the
+  recorder's are tested on Linux only. `write_entry()` called from Python prints through the
+  caller's streams, which it leaves as they are; the hooks were not changed.
 
 **v3.48.0** — the board reaches the agent whole: checks as tags on the task's line, a 9,000-character budget, sub-tasks, reminders
 

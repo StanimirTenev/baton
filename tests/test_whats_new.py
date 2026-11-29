@@ -41,14 +41,17 @@ def _run(tmp_path, state=None):
 def test_after_an_update_the_agent_is_told_what_is_new(tmp_path):
     ctx = _run(tmp_path, {"seen_version": "3.11.0"})
     assert f"updated from v3.11.0 to v{NOW}" in ctx
-    assert "A check is a tag on its task's line." in ctx   # a lead
-    for lead in ("Shorter fixed texts",
-                 "The field never passes 9,000 characters",
-                 "`parent:` in the header: sub-tasks.",
-                 "`remind:` in the header: things that happen whatever we do.",
-                 "Freeze?",
-                 "An open plan in a finished or frozen task",
-                 "Not checked:"):
+    assert "`tools/baton_record.py`" in ctx   # a lead
+    for lead in ("Live capture is two commands",
+                 "Speech only from an engine already installed",
+                 "The video stays out of the task folder",
+                 "A long stretch with no moment gets frames too.",
+                 "A build killed outright leaves nothing behind.",
+                 "Every tool speaks UTF-8 on a cp1252 console.",
+                 "The first entry of a new logbook",
+                 "Card headings as sentences.",
+                 "A PreCompact hook can steer the summary.",
+                 "Not claimed:"):
         assert lead in ctx, lead                    # each lead whole: a bold cut by a line break is lost
     assert f"releases/tag/v{NOW}" in ctx
     assert "once" in ctx
@@ -72,7 +75,7 @@ def test_a_fresh_install_is_not_told_it_was_updated(tmp_path):
 
 def test_the_notes_come_from_the_changelog_section_of_this_version():
     leads = hook.release_leads(NOW)
-    assert leads and leads[0].startswith("A check is a tag on its task's line")
+    assert leads and leads[0].startswith("`tools/baton_record.py`")
     assert all(len(x) < 200 for x in leads)
     assert hook.release_leads("0.0.1") == []
 
