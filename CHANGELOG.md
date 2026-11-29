@@ -2,6 +2,26 @@
 
 What changed in each version of [Baton](README.md), newest first. The notes of a version are also its GitHub release notes.
 
+**Unreleased** — show the screen: a recording, or a video you have, becomes zapis.md in the task folder
+
+- **`tools/baton_record.py`** (`import <video>`, `start`, `status`, `stop`) and the skill
+  `/baton-record`: `<task>/zapisi/<YYYY-MM-DD_HHMM>/zapis.md` with the source, the duration, the
+  transcript with `[mm:ss]` stamps, the moments (ffmpeg's scene changes and cue words said, in
+  English and Bulgarian, merged within 2 s, at most 30, evenly spaced when none) and one frame each
+  in `frames/`. The idea is Clipy's; none of its code. Python's own library and ffmpeg only.
+- **Live capture is two commands**, because an agent's shell call times out: `start` runs ffmpeg
+  detached into `<temp>/baton-record-<user>/` (mode 700 on POSIX, never the task folder, where Stop would
+  ask for an entry every turn) and returns; `stop` ends it -- SIGINT on Linux and macOS, ended
+  outright on Windows -- remuxes the .mkv and writes the result into the task folder in one move.
+  `--max-minutes` (30) is ffmpeg's own `-t`. x11grab on Linux, gdigrab and a dshow microphone on
+  Windows, avfoundation on macOS; Wayland and a session with no display are refused with the reason.
+  Tested live on Linux X11 only.
+- **Speech only from an engine already installed** (faster-whisper, whisper.cpp, the `whisper`
+  command) with a model already on disk; `--allow-download` is the only way a model is fetched.
+  With none, the frames and times are written and zapis.md names what was looked for.
+- **The video stays out of the task folder** unless `--keep-video`. The ledger and shared tasks
+  carry logbook entries only, so frames and video never reach them.
+
 **v3.48.0** — the board reaches the agent whole: checks as tags on the task's line, a 9,000-character budget, sub-tasks, reminders
 
 Claude Code keeps 10,000 characters of a hook's context field and gives the agent a path and the

@@ -80,7 +80,7 @@ which does nothing; the start script recognises it and moves on to `python`.
 As a plugin, Baton behaves as it does when installed by script, with these differences:
 
 - **The skills carry the plugin's name:** `/baton:baton-task`, `/baton:baton-plan`,
-  `/baton:baton-inventory`, `/baton:baton-key`, `/baton:baton-doctor`. They take the task root from the session-start
+  `/baton:baton-inventory`, `/baton:baton-key`, `/baton:baton-doctor`, `/baton:baton-record`. They take the task root from the session-start
   board, which names it in both installs.
 - **The rules** (what `install.sh` appends to `~/.claude/CLAUDE.md`) arrive with the
   session-start board instead, because a plugin's `CLAUDE.md` is never loaded.
@@ -179,7 +179,7 @@ per-process scope PowerShell provides for exactly this.
 ### What it does, on every OS
 
 Nothing is overwritten. The installer copies the hooks into `~/.claude/baton/` and the
-skills into `~/.claude/skills/` (`baton-inventory`, `baton-plan`, `baton-task`, `baton-key`, `baton-doctor`), appends to
+skills into `~/.claude/skills/` (`baton-inventory`, `baton-plan`, `baton-task`, `baton-key`, `baton-doctor`, `baton-record`), appends to
 `~/.claude/CLAUDE.md`, merges six entries into `~/.claude/settings.json`, and creates
 `~/tasks/`. The hooks are copied to your profile, but **keep the source** — the clone, the
 download or the folder it ran from: the installer records its path, and the tools (the doctor,

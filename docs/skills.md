@@ -4,8 +4,8 @@ Part of the [Baton](../README.md) documentation. Installing comes first: [instal
 
 ### Existing work: `/baton-inventory`
 
-The installer copies five skills into `~/.claude/skills/` -- `baton-inventory`, `baton-plan`,
-`baton-task`, `baton-key` and `baton-doctor` (every folder under `skills/`). Baton starts
+The installer copies six skills into `~/.claude/skills/` -- `baton-inventory`, `baton-plan`,
+`baton-task`, `baton-key`, `baton-doctor` and `baton-record` (every folder under `skills/`). Baton starts
 empty, but the machine rarely does. Run `/baton-inventory` once after installing:
 
 1. **Scan.** Four read-only agents search the machine at the same time. They cover git
@@ -108,3 +108,12 @@ customers), the second skill runs a loop in which **research comes before the pl
 Agents work in English. The consolidated output comes back in your language. In its first
 real use, the first round changed the plan's core argument, and the second round changed
 the shape of the product and caught a factual error left over from round one.
+
+### Show the screen: `/baton-record`
+
+The human shows the screen and talks, or hands over a video; the skill runs
+`tools/baton_record.py` (`import`, or `start` and later `stop`) and reads the
+`zapisi/<date_time>/zapis.md` it writes into the task folder: the transcript with times, the
+moments and a frame for each. It says first not to record while a password or token is on
+screen, and never installs an engine or downloads a model without the human's yes. All of it:
+[Show the screen](../README.md#show-the-screen-a-recording-into-the-task-folder).

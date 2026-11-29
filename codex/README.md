@@ -60,6 +60,23 @@ Per-user trust is the wrong control when many machines need the same audited hoo
 
 The hook commands are the same as in `hooks.json`, with absolute paths under `managed_dir`.
 
+## Show the screen: a recording into the task folder
+
+Under Codex the recorder is a plain command the agent runs in its shell. Ask it to run, with the
+full path of the task folder:
+
+```sh
+python3 ~/.codex/baton/tools/baton_record.py import <video> --task <task folder>   # a video you already have
+python3 ~/.codex/baton/tools/baton_record.py start --task <task folder>            # returns at once
+python3 ~/.codex/baton/tools/baton_record.py stop                                  # later, in a new command
+```
+
+It writes `<task folder>/zapisi/<date_time>/zapis.md` (transcript with times, moments, frame paths)
+and `frames/*.jpg`. zapis.md is written to be read without the pictures. `stop` and `import`
+transcribe, which takes longer than the recording (measured with faster-whisper's small model on a CPU: 42 s of speech took 69 s, 7 s took 30 s): give the command a long timeout. Do not
+record while a password or a token is on screen. Needs ffmpeg; speech only from an engine already
+installed, no download without `--allow-download`. More: [Show the screen](../README.md#show-the-screen-a-recording-into-the-task-folder).
+
 ## What Baton does not do under Codex yet
 
 - **The one line for the human.** At session start Baton prints a single line, "🧭 Baton: … on your move" (`systemMessage`). In `codex exec` that line was shown nowhere. The board still reaches the agent, which shows it in its first reply. The interactive CLI was not tested.

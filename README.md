@@ -148,9 +148,9 @@ has install telemetry of its own:
 npx skills add StanimirTenev/baton -s baton-task -s baton-plan -a codex
 ```
 
-Checked on 27.11.2026 with `skills` 1.9.1: it finds Baton's five skills and copies the two named
+Checked on 27.11.2026 with `skills` 1.9.1: it found Baton's five skills (`baton-record` came later) and copied the two named
 into `.agents/skills/` for Codex. Whether a given agent then loads and follows them was not
-checked. The other three skills (`baton-doctor`, `baton-inventory`, `baton-key`) run Baton's hooks'
+checked. The other skills (`baton-doctor`, `baton-inventory`, `baton-key`, `baton-record`) run Baton's hooks'
 state or its tools, which the CLI does not copy, so they are left out.
 
 ## For offices and companies
@@ -198,7 +198,7 @@ folder; Baton checks that the record is newer than the work.
 - [Gemini CLI](gemini/README.md) -- the same hooks as a Gemini CLI extension: setup, the doctor, what does not run there
 - [Languages](hooks/lang/README.md) -- the words the hooks recognise, one file per language
 
-Below: [The page and friends](#the-page-and-friends), [The ledger](#the-ledger-an-older-entry-edited-is-seen), [Moving to a new computer](#moving-to-a-new-computer), [Uninstall](#uninstall), [What Baton reads, writes and injects](#what-baton-reads-writes-and-injects), [What Baton sends over the network](#what-baton-sends-over-the-network), [Versions](CHANGELOG.md).
+Below: [The page and friends](#the-page-and-friends), [The ledger](#the-ledger-an-older-entry-edited-is-seen), [Show the screen](#show-the-screen-a-recording-into-the-task-folder), [Moving to a new computer](#moving-to-a-new-computer), [Uninstall](#uninstall), [What Baton reads, writes and injects](#what-baton-reads-writes-and-injects), [What Baton sends over the network](#what-baton-sends-over-the-network), [Versions](CHANGELOG.md).
 
 ## The page and friends
 
@@ -368,6 +368,49 @@ it shows a careless edit, not a deliberate one**: the agent runs as you and can 
 ledger or run `ack` itself, unless a copy is pushed to a remote that refuses a rewritten history.
 All of it: [the ledger](docs/how-it-works.md#the-ledger-an-older-entry-edited-is-seen).
 
+## Show the screen: a recording into the task folder
+
+Show the agent your screen and talk; it gets a text it can read. Since this release
+`tools/baton_record.py` turns a live recording, or a video you already have, into
+`<task folder>/zapisi/<YYYY-MM-DD_HHMM>/zapis.md`: the source, the duration, the transcript with
+`[mm:ss]` stamps, the moments (a scene change, or a cue word said: "look", "here", "тук", "виж"
+...) and one frame per moment in `frames/`. The idea is [Clipy](https://github.com/clipy-recorder/clipy)'s;
+none of its code is used. Ask for it with `/baton-record` (`/baton:baton-record` as a plugin), or
+run it from any agent's shell -- Claude Code, Codex CLI, Gemini CLI:
+
+```bash
+python3 tools/baton_record.py import <video> --task <task folder>   # a file you already have
+python3 tools/baton_record.py start --task <task folder>            # returns at once; at most 30 min
+python3 tools/baton_record.py status
+python3 tools/baton_record.py stop                                  # ends it, then as import
+```
+
+- **It needs ffmpeg**, and installs nothing: without it, it says how to install it and stops.
+- **Speech is turned into text only by an engine already on this machine** -- faster-whisper,
+  whisper.cpp or the `whisper` command -- with a model already on disk. No model is downloaded
+  unless you pass `--allow-download`. With none, frames and times are still written, and
+  zapis.md names what was looked for. Sound that never rises above -40 dB is taken as silence and
+  not transcribed. zapis.md never says what is on a frame: an agent that
+  reads images opens them, one that does not still has the transcript and the times.
+- **Nothing is in the task folder while it records** (Stop would ask for an entry every turn): the
+  recording is kept in `<temp>/baton-record-<user>/` (`BATON_RECORD_DIR`; on Linux and macOS mode
+  700, and refused if another user owns it), and moved in at `stop`. The video stays there unless `--keep-video`; zapis.md says where.
+  Then Stop asks once for a logbook entry, as for any new work -- from 90 s after the files are written.
+- **A screen recording sees what is on the screen.** Do not record while a password, a token or
+  a key is shown. The ledger and shared tasks carry logbook entries only, never the folder's
+  files, so the frames and the video do not reach them; zapis.md is a note like any other.
+
+| where | live capture |
+|---|---|
+| Linux, X11 (x11grab, PulseAudio microphone) | tested on the maintainer's machine |
+| Linux, X11 with ALSA only (no PulseAudio) | untested |
+| Linux, Wayland | refused: not supported yet -- record with another program and `import` |
+| no display (SSH, cron, a cloud session) | refused -- `import` works |
+| Windows (gdigrab, dshow microphone) | untested |
+| macOS (avfoundation) | untested |
+
+`import` is the same ffmpeg pipeline everywhere; it was run on Linux only.
+
 ## Moving to a new computer
 
 `tools/baton_move.py` lists what the agent's work depends on, helps carry it, and checks on the
@@ -410,8 +453,8 @@ non-zero naming what is missing or different. **Wipe the old disk only after `ve
 `baton_stop_failure.py`, `baton_pretool.py`) from `~/.claude/settings.json`,
 delete the Baton section from `~/.claude/CLAUDE.md` (the heading
 `# Baton — task folders and logbooks` and the text under it, marked
-`<!-- Installed by Baton. ... -->`), and remove `~/.claude/baton`, the five skills
-`~/.claude/skills/baton-inventory`, `baton-plan`, `baton-task`, `baton-key` and `baton-doctor`, and the clone
+`<!-- Installed by Baton. ... -->`), and remove `~/.claude/baton`, the six skills
+`~/.claude/skills/baton-inventory`, `baton-plan`, `baton-task`, `baton-key`, `baton-doctor` and `baton-record`, and the clone
 (`~/.baton`).
 
 Either way, your task folders are plain directories of plain Markdown -- they keep working
@@ -449,6 +492,7 @@ there and asks nothing of Claude's memory or of any service.
 | `<task root>/.baton-ids.json` | the task numbers the board shows, so a task can be named by its number; a number is never changed or reused |
 | `<task root>/.baton-chat/<session>.md` | the conversation since the last logbook entry: your messages and the agent's text replies, no tool calls or output, masked, at most 40,000 characters, readable only by you. Trimmed as logbook entries cover it, removed when nothing is left, moved to the state folder at the next session start or `/clear`. Beside it a `.gitignore` of `*` (since v3.39.0), so a task root that is a git repository never takes it |
 | `<task folder>/<logbook>` | only when a turn ends on an API error (StopFailure, since v3.40.0): one entry, `turn ended on <error>`, with the files written in that turn, in the logbook of the one task folder the turn worked in. Never in a folder it cannot tie the turn to |
+| `<task folder>/zapisi/<date_time>/` and `<temp>/baton-record-<user>/` | only when you run `tools/baton_record.py`: zapis.md and `frames/` in the task folder at `stop` or `import`; the recording in progress, its log and the state of the running one in the temp folder (mode 700 on Linux and macOS). The video stays there unless `--keep-video`; delete it when done |
 | `.baton-outside.md` in a task folder (or the task root) | one line when a command sent something off this machine (a push, a pull request or issue, a release, an upload to PyPI or npm), to be put in that task's next entry |
 | `baton.ledger/` in Baton's state folder, or where `ledger` in `baton.local.json` says | [the ledger](#the-ledger-an-older-entry-edited-is-seen): a git repository with one line per logbook entry (task root as `~/...`, folder, heading, time, two hashes, the host whose Stop recorded it; an ack's reason), committed by Stop on a turn it lets through; off with `"ledger": false`; beside it `baton.ledger.seen.json` and a lock while it is written. Never pushed by Baton |
 | Baton's state folder (`${CLAUDE_PLUGIN_DATA}` as a plugin, beside the hooks for a script install) | when each hook last ran, per-session notes, the lesson counts, the output of a test command you pinned, and the moved conversation files, deleted at a later session start once 7 days old |
@@ -510,6 +554,7 @@ Baton's state folder. Keeping the conversation has no switch to turn it off in v
 | `tools/baton_key.py` | when you run it, to check the key you give it | `openrouter.ai` |
 | `tools/baton_ledger.py push`, `verify --remote` | when you run them, and only after you added a remote to the ledger's repository | that remote, by git -- the ledger: the task root (`~/...` under home), folder names, entry headings, times, hashes, ack reasons, and commit messages naming folders |
 | `tools/baton_review.py`, `tools/baton_sift.py` | when you run them | `openrouter.ai` -- the text under review; anything holding a word listed in `review_confidential` (in its path or its text) is held back before anything is sent |
+| `tools/baton_record.py` | never from its own code; a speech engine it starts may fetch a model only under `--allow-download`, when you pass it | the engine's own model host (for faster-whisper, Hugging Face; for the `whisper` command, its download server) -- the model is fetched, nothing of yours is sent. Without the flag an engine is started only when its model is already on disk; faster-whisper 1.2.1 then made no connection (measured with strace; its VAD filter, which did connect to Microsoft's telemetry host, is not used). whisper.cpp and the `whisper` command were not measured |
 
 `tools/baton_corpus.py` and every other tool work on your files only. Nothing runs on a
 schedule except the opt-in update check above and, while the page's server runs, the box's

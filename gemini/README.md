@@ -59,6 +59,23 @@ Why an extension rather than hooks in `~/.gemini/settings.json`: with folder tru
 
 Updating: `git pull` in the clone. A linked extension reads the folder in place, so the next session runs the new hooks. Read what changed (`git -C ~/.gemini/baton log -p`) before it does.
 
+## Show the screen: a recording into the task folder
+
+Under Gemini the recorder is a plain command the agent runs in its shell. Ask it to run, with the
+full path of the task folder:
+
+```sh
+python3 ~/.gemini/baton/tools/baton_record.py import <video> --task <task folder>   # a video you already have
+python3 ~/.gemini/baton/tools/baton_record.py start --task <task folder>            # returns at once
+python3 ~/.gemini/baton/tools/baton_record.py stop                                  # later, in a new command
+```
+
+It writes `<task folder>/zapisi/<date_time>/zapis.md` (transcript with times, moments, frame paths)
+and `frames/*.jpg`. zapis.md is written to be read without the pictures. `stop` and `import`
+transcribe, which takes longer than the recording (measured with faster-whisper's small model on a CPU: 42 s of speech took 69 s, 7 s took 30 s): give the command a long timeout. Do not
+record while a password or a token is on screen. Needs ffmpeg; speech only from an engine already
+installed, no download without `--allow-download`. More: [Show the screen](../README.md#show-the-screen-a-recording-into-the-task-folder).
+
 ## What Baton does not do under Gemini yet
 
 - **Lesson L1 is silent.** Gemini has no advisory channel before a tool runs. `BeforeTool` can only block a tool or rewrite its input, and Baton's L1 note is advice, never a block. `baton_pretool.py` does not read Gemini's tool names yet either (`write_file`, `replace`, `run_shell_command`). The BeforeTool hook does run on those three tools (about 0.1 s each) and says nothing. The place for the note is `AfterTool`, which is not wired up yet. Since 3.39.0 Stop does hand back, under Gemini as under the other hosts, a top entry headed more than two minutes after its logbook was saved; an hour typed behind the clock is still only L1's.
