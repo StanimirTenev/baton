@@ -117,7 +117,30 @@ def test_a_second_import_in_the_same_minute_gets_its_own_folder(tmp_path, talk, 
 
 def test_moments_merge_close_ones_and_keep_both_reasons():
     got = rec.moments([10.0, 30.0], [(10.5, 'said "look"')], 60)
-    assert got == [(10.0, 'scene change; said "look"'), (30.0, "scene change")]
+    found = [m for m in got if not m[1].startswith("interval")]
+    assert found == [(10.0, 'scene change; said "look"'), (30.0, "scene change")]
+
+
+def _gaps(got, duration):
+    times = [0.0] + [t for t, _ in got] + [duration]
+    return [b - a for a, b in zip(times, times[1:])]
+
+
+def test_a_long_stretch_without_a_moment_gets_interval_frames():
+    """Row 227 (the Windows test, 29.11): 77 s, no speech engine, one scene change at 00:02 -- one
+    frame and nothing to the end. The interval frames ran only when nothing at all was found."""
+    got = rec.moments([2.0], [], 77)
+    assert got[0] == (2.0, "scene change")
+    assert max(_gaps(got, 77)) <= rec.FILL, got
+    assert len(got) == len({round(t) for t, _ in got}), "no two frames at the same second"
+
+
+def test_interval_frames_never_push_out_a_found_moment_and_stay_capped():
+    got = rec.moments([2.0, 900.0], [(1500.0, 'said "look"')], 1800)
+    assert len(got) <= rec.CAP
+    assert {t for t, why in got if not why.startswith("interval")} == {2.0, 900.0, 1500.0}
+    full = rec.moments([float(t) for t in range(0, 300, 3)], [], 1800)
+    assert len(full) == rec.CAP and all(not why.startswith("interval") for _, why in full)
 
 
 def test_moments_are_capped_and_spread_over_the_whole_video():

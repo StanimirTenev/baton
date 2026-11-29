@@ -74,6 +74,7 @@ SCENE = 0.25          # ffmpeg's scene score above which a frame counts as a new
 GAP = 2.0             # moments closer than this, in seconds, are one moment
 CAP = 30              # frames at most
 EVERY = 10.0          # with nothing detected: a frame every this many seconds (3 at least)
+FILL = 15.0           # a stretch longer than this with no moment gets interval frames
 CUES = {"here", "this", "look", "breaks", "broken", "bug",
         "тук", "това", "виж", "чупи", "счупено", "грешка"}
 WAIT_S = 1.5          # after starting ffmpeg: still running then, it is recording
@@ -308,7 +309,8 @@ def cue_moments(segments: list) -> list:
 
 
 def moments(scenes: list, cues: list, duration: float, cap: int = CAP) -> list:
-    """[(time, why)], sorted; close ones merged; at most `cap`; evenly spaced when none."""
+    """[(time, why)], sorted; close ones merged; at most `cap`; evenly spaced when none, and
+    interval frames in any stretch longer than FILL without a moment, as far as `cap` allows."""
     items = sorted([(t, "scene change") for t in scenes] + list(cues))
     merged = []
     for t, why in items:
@@ -322,7 +324,18 @@ def moments(scenes: list, cues: list, duration: float, cap: int = CAP) -> list:
         return [(duration * (i + 0.5) / n, "even interval (nothing detected)") for i in range(n)]
     if len(merged) > cap:
         merged = [merged[round(i * (len(merged) - 1) / (cap - 1))] for i in range(cap)]
-    return merged
+    # Row 227: one scene change at 00:02 of 77 s was one frame and nothing to the end. A stretch
+    # (and the tail) longer than FILL gets frames in it; they never push out a moment found.
+    fill = []
+    times = [0.0] + [t for t, _ in merged] + [duration]
+    for a, b in zip(times, times[1:]):
+        k = -int(-(b - a) // FILL) - 1          # points that split (a, b) into pieces <= FILL
+        fill += [(a + (b - a) * j / (k + 1), f"interval (no moment for {FILL:g} s)")
+                 for j in range(1, k + 1)]
+    room = cap - len(merged)
+    if len(fill) > room:
+        fill = [fill[round(i * (len(fill) - 1) / max(1, room - 1))] for i in range(max(0, room))]
+    return sorted(merged + fill)
 
 
 def stamp(t: float) -> str:
