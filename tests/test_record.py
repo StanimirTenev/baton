@@ -413,6 +413,30 @@ def test_a_stop_that_died_leaves_the_next_one_free_and_keep_video_moves_it_in(tm
     assert not rec.state_file().exists()
 
 
+@needs_ffmpeg
+@pytest.mark.skipif(os.name == "nt", reason="POSIX processes")
+def test_a_killed_build_s_folder_is_removed_and_a_running_one_is_not(tmp_path, talk, no_engine):
+    """A `stop` killed outright never reaches build()'s `finally`: its build folder, with the
+    whole sound as audio.wav, stayed in the state folder. The next build removes it -- but not
+    the folder of a build still running (an `import` in another terminal)."""
+    gone = subprocess.Popen(["true"])
+    gone.wait()
+    other = subprocess.Popen(["sleep", "30"])
+    try:
+        dead = rec.state_dir() / f"build-{gone.pid}-abc"
+        live = rec.state_dir() / f"build-{other.pid}-def"
+        for d in (dead, live):
+            d.mkdir()
+            (d / "audio.wav").write_bytes(b"RIFF")
+        assert rec.main(["import", str(talk), "--task", str(_task(tmp_path))]) == 0
+        assert not dead.exists(), "the killed build's folder is left behind"
+        assert (live / "audio.wav").is_file(), "a running build's folder was removed"
+        assert sorted(p.name for p in rec.state_dir().glob("build-*")) == [live.name]
+    finally:
+        other.kill()
+        other.wait()
+
+
 def test_stop_with_nothing_recording_fails(capsys):
     assert rec.main(["stop"]) == 2 and "nothing is recording" in capsys.readouterr().err
 

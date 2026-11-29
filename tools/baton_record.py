@@ -345,12 +345,23 @@ def stamp(t: float) -> str:
 
 # --- the pipeline ------------------------------------------------------------------------------
 
+def sweep_builds() -> None:
+    """A `stop` or `import` killed outright never reaches build()'s `finally`, so its folder --
+    the whole sound as audio.wav, the frames -- stayed. The folder carries its build's pid; it is
+    removed once that process is gone, and a build still running keeps its own."""
+    for d in state_dir().glob("build-*"):
+        m = re.match(r"build-(\d+)-", d.name)
+        if m and d.is_dir() and int(m.group(1)) != os.getpid() and not alive(int(m.group(1))):
+            shutil.rmtree(d, ignore_errors=True)
+
+
 def build(video: Path, task: Path, source: str, when: datetime, keep_video: bool,
           model: str | None, allow: bool, move_video: bool = False) -> Path:
     """Write <task>/zapisi/<when>/ (zapis.md, frames/); return the path of zapis.md."""
     ff, fp = need_ffmpeg()
     duration, has_audio = probe(fp, video)
-    work = Path(tempfile.mkdtemp(prefix="build-", dir=str(state_dir())))
+    sweep_builds()
+    work = Path(tempfile.mkdtemp(prefix=f"build-{os.getpid()}-", dir=str(state_dir())))
     try:
         segments, speech = [], ""
         if not has_audio:
@@ -521,6 +532,7 @@ def start(task: Path, max_minutes: float) -> int:
             raise Refused(f"already recording since {st['started']} for {st['task']}: run `stop` first.")
         raise Refused(f"a recording that has ended is waiting ({st['video']}): run `stop` to turn it "
                       "into the task folder's zapis.md first.")
+    sweep_builds()
     video_in, audio_in, what = capture_inputs(ff)
     when = datetime.now()
     video = state_dir() / f"rec-{when:%Y-%m-%d_%H%M%S}.mkv"
