@@ -687,9 +687,11 @@ compaction, Baton tells the agent to write the logbook entry of every task worke
 from the summary and from the messages after it (decisions and conversations count, not only files), names the task folders
 holding this session's unrecorded work, and does **not** show the board again.
 
-It happens at SessionStart with `source: "compact"`, not in a PreCompact hook: Claude Code
-gives a PreCompact hook no way to speak to the model -- it can only block the compaction, and
-its `systemMessage` is discarded ([hooks reference](https://code.claude.com/docs/en/hooks#precompact)).
+It happens at SessionStart with `source: "compact"`, not in a PreCompact hook. A PreCompact hook
+can block the compaction, and one that exits 0 without blocking has its stdout used by Claude Code
+as instructions for the compaction summary ([hooks reference](https://code.claude.com/docs/en/hooks#precompact)):
+it can shape what the summary keeps, not speak to the agent after it. Baton does not ship a
+PreCompact hook (yet); it speaks to the agent right after the compaction, through SessionStart.
 
 ## A session that touched no task folder
 

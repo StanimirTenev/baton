@@ -1,9 +1,10 @@
 """After compaction, the agent is told to write the logbook -- not shown the board again.
 
 Promised publicly on 2026-10-03: Baton did nothing at compaction. The documented way in is
-SessionStart with `source: "compact"`: a PreCompact hook can only block compaction, and
-Claude Code discards its `systemMessage` (code.claude.com/docs/en/hooks#precompact), so
-nothing it prints reaches the model. Before v3.12.0 SessionStart did fire on compaction, but
+SessionStart with `source: "compact"`. A PreCompact hook can block compaction, and one that exits
+0 without blocking has its stdout used as instructions for the compaction summary
+(code.claude.com/docs/en/hooks#precompact): it shapes the summary, it does not speak to the agent
+after it. Baton ships no PreCompact hook (yet). Before v3.12.0 SessionStart did fire on compaction, but
 it re-sent the whole board with the instruction to open the next reply with it -- mid-session.
 
 Run the way the harness runs it: a subprocess with the hook's JSON on stdin.
