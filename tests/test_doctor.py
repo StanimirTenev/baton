@@ -173,3 +173,24 @@ def test_doctor_finds_the_heartbeats_beside_its_own_copy(tmp_path):
     out = subprocess.run([sys.executable, str(clone / "tools" / "baton_doctor.py")],
                          capture_output=True, text=True, env=env)
     assert f"heartbeats in {claude}" in out.stdout, "as before: Claude Code's own comes first"
+
+
+def test_only_managed_hooks_is_said_and_not_running(tmp_path):
+    """ZA-OPRAVYANE row 230 (@noobiethe13, X, 29.11): a managed policy that lets only managed hooks
+    run silences a plugin's hooks; the doctor read only disableAllHooks and said ✅ from the last
+    heartbeats. `allowManagedHooksOnly` blocks plugin hooks unless the plugin is force-enabled in
+    the managed `enabledPlugins` (code.claude.com/docs/en/hooks, read 02.12)."""
+    out = _disabled(tmp_path, {"managed/managed-settings.json": {"allowManagedHooksOnly": True}})
+    assert out.returncode == 1, out.stdout
+    assert "ONLY MANAGED HOOKS RUN" in out.stdout and "✅" not in out.stdout, out.stdout
+
+
+def test_a_force_enabled_plugin_is_exempt(tmp_path):
+    out = _disabled(tmp_path, {"managed/managed-settings.json": {
+        "allowManagedHooksOnly": True, "enabledPlugins": {"baton@baton": True}}})
+    assert "ONLY MANAGED HOOKS RUN" not in out.stdout and "exempt" in out.stdout, out.stdout
+
+
+def test_only_managed_hooks_outside_managed_settings_is_not_policy(tmp_path):
+    out = _disabled(tmp_path, {"home/.claude/settings.json": {"allowManagedHooksOnly": True}})
+    assert "ONLY MANAGED HOOKS RUN" not in out.stdout, out.stdout

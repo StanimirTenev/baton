@@ -308,6 +308,32 @@ def hooks_disabled() -> tuple[list, bool]:
     return found, any(v is True for s, _, v in found if SCOPES[s] == top)
 
 
+# Row 230 (02.12): a managed policy can let only managed hooks run -- `"allowManagedHooksOnly": true`
+# in managed settings blocks user, project, local and plugin hooks, except the hooks of a plugin
+# force-enabled in the managed `enabledPlugins` (code.claude.com/docs/en/hooks, read 02.12). Baton
+# then ran nothing, and the doctor said ✅ from the last heartbeats, as with disableAllHooks.
+def managed_only() -> tuple[Path | None, bool]:
+    """(the managed file that sets allowManagedHooksOnly true, whether Baton's plugin is exempt:
+    force-enabled as `baton@<marketplace>` in the managed enabledPlugins)."""
+    where, exempt = None, False
+    for scope, path in settings_files():
+        if scope != "managed":
+            continue
+        try:
+            data = json.loads(path.read_text("utf-8-sig"))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(data, dict):
+            continue
+        if data.get("allowManagedHooksOnly") is True:
+            where = path
+        plugins = data.get("enabledPlugins")
+        if isinstance(plugins, dict) and any(str(k).split("@")[0] == "baton" and v is True
+                                             for k, v in plugins.items()):
+            exempt = True
+    return where, exempt
+
+
 def _utf8_console() -> None:
     """GitHub issue #3: on a cp1252 console (Windows) `--help` crashed on a character cp1252 lacks,
     and an entry piped on stdin was read as cp1252, garbled in silence. UTF-8 both ways; what the
@@ -333,6 +359,16 @@ def main() -> int:
         print("   (Precedence: managed > project local > shared project > user. A --settings flag\n"
               "   on the command line is not visible here.)\n" + ("   Remove the line, or set it to "
               "false, and start a new session.\n" if disabled else ""))
+    policy, exempt = managed_only()
+    if policy is not None and not exempt:
+        disabled = True
+        print(f"🔴 ONLY MANAGED HOOKS RUN: \"allowManagedHooksOnly\": true in {policy}, so\n"
+              "   Baton's hooks are blocked -- the heartbeats below are from before it was set. Your\n"
+              "   administrator can force-enable the plugin in the managed `enabledPlugins`\n"
+              "   (\"baton@baton\": true), which exempts its hooks.\n")
+    elif policy is not None:
+        print(f"   allowManagedHooksOnly: true in {policy}, and the plugin is force-enabled there, so\n"
+              "   its hooks are exempt. A copy installed by install.sh (in settings.json) is not.\n")
     seen = {stem: last_run(where, stem) for stem, _, _ in HOOKS}
     beat = {stem: order(where / f"baton.beat.{stem}", seen[stem]) for stem, _, _ in HOOKS}
     crashes = {stem: c for stem, _, _ in HOOKS for c in [crashed(where, stem)]
