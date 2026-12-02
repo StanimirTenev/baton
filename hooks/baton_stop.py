@@ -423,6 +423,9 @@ def session_calls(transcript: str | None) -> dict | None:
     if HOST == "codex" and _baton is not None:
         _CALLS[transcript] = _baton.codex_calls(transcript)
         return _CALLS[transcript]
+    if HOST == "gemini" and _baton is not None:      # row 174
+        _CALLS[transcript] = _baton.gemini_calls(transcript)
+        return _CALLS[transcript]
     main = Path(transcript)
     files, texts, cwds, started, windows = set(), [], set(), {}, []
     try:

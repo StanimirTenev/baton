@@ -295,6 +295,66 @@ def codex_calls(transcript: str) -> dict | None:
             if files or texts or windows else None)
 
 
+# Gemini CLI's chat file (`~/.gemini/tmp/<project>/chats/session-*.jsonl`), as seen in the live
+# runs of 17.11 (Gemini CLI 0.68.0, kept in the baton-universalen task): one JSON object per line;
+# a model message is `{"type": "gemini", "timestamp", "toolCalls": [{"id", "name", "args",
+# "status", "timestamp", ...}]}`; other lines are user messages and `$set` / `$patch` updates. Tool
+# names seen: write_file and replace (`args.file_path`), run_shell_command (`args.command`, and
+# `args.dir_path` when given), read_file, list_directory, update_topic. Row 174 (16.11): Stop read
+# no Gemini transcript, so every file saved since the session began counted as this session's.
+_GEMINI_WRITES = {"write_file", "replace"}
+_GEMINI_LOOKS = {"read_file", "read_many_files", "list_directory", "glob", "search_file_content",
+                 "grep_search", "google_web_search", "web_fetch"}
+
+
+def gemini_calls(transcript: str) -> dict | None:
+    """What a Gemini session's tool calls touched, in Stop's shape: {"files", "texts", "cwds",
+    "windows"}. `files`: every file_path a write_file or replace names; `texts`: each other call's
+    args that is not a look; `cwds`: a shell call's dir_path; `windows`: from the message that made
+    a shell call to the call's own time, ten minutes when it has none. None when the file cannot
+    be read or holds no call."""
+    files, texts, cwds, windows = set(), [], set(), []
+    try:
+        fh = open(transcript, "rb")
+    except (OSError, TypeError, ValueError):
+        return None
+    with fh:
+        for raw in fh:
+            if b'"toolCalls"' not in raw:
+                continue
+            try:
+                obj = json.loads(raw.decode("utf-8", "replace"))
+            except ValueError:
+                continue
+            calls = obj.get("toolCalls") if isinstance(obj, dict) else None
+            if not isinstance(calls, list):
+                continue
+            said = _epoch(obj.get("timestamp"))
+            for call in calls:
+                if not isinstance(call, dict):
+                    continue
+                name, args = str(call.get("name") or ""), call.get("args")
+                args = args if isinstance(args, dict) else {}
+                if name in _GEMINI_WRITES:
+                    path = args.get("file_path")
+                    if isinstance(path, str) and path:
+                        files.add(os.path.normcase(os.path.abspath(os.path.expanduser(path))))
+                    continue
+                if name in _GEMINI_LOOKS:
+                    continue
+                texts.append(json.dumps(args, ensure_ascii=False).replace("\\\\", "\\"))
+                if name == "run_shell_command":
+                    where = args.get("dir_path")
+                    if isinstance(where, str) and where:
+                        cwds.add(os.path.normcase(os.path.abspath(os.path.expanduser(where))))
+                    done = _epoch(call.get("timestamp"))
+                    begun = said if said is not None else done
+                    if begun is not None:
+                        windows.append((begun, done if done is not None else begun + 600))
+    return ({"files": files, "texts": texts, "cwds": cwds, "windows": windows}
+            if files or texts or windows else None)
+
+
 def codex_context_tokens(transcript: str, tail_bytes: int) -> int:
     """How much context Codex's last request was sent with: `input_tokens` of the last
     `token_count` event's `last_token_usage` (cached input is part of it; Codex counts
