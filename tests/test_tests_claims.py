@@ -179,6 +179,9 @@ def test_the_hook_asks_once_per_entry_and_counts_it(tmp_path):
     assert reason.startswith("Baton, lesson L4"), "nothing else hands this turn back"
     assert "login" in reason and "### Claims to verify" in reason and "All tests pass" in reason
     assert "the command that showed it" in reason and "refuted:" in reason
+    # Row 156 (Kevin Miao, 16.11): a "pass" from an older revision read as this one's. The ask
+    # names the revision the run was on; it is asked for, not required (no new hand-back).
+    assert "revision" in reason and "git rev-parse --short HEAD" in reason
     assert _lessons()["L4"]["fired"] == 1
     assert "Claims to verify" not in _run(tmp_path, "s1").get("reason", ""), "asked twice"
     assert "Claims to verify" not in _run(tmp_path, "s2").get("reason", ""), "asked again"

@@ -154,7 +154,10 @@ authorities -- and are answered in one line.
 
 **A claim that tests pass is listed with the command that showed it** (since v3.20.0, lesson L4
 below). The same section, the same once-per-entry ask, for "tests pass", "all green", "N passed"
-and „тестовете минават/минаха“: one line with the command and the result line it printed. An entry
+and „тестовете минават/минаха“: one line with the command and the result line it printed -- and,
+since v3.50.0, the revision it ran on (row 156: a pass from an older revision read as the current
+one's). The revision is asked for, not checked: an entry that lists the claim without it is not
+handed back again. An entry
 that said "did not run pytest … All tests pass." had the right shape and passed the check above;
 now it is asked about. It cannot tell a true claim from a false one either. Since v3.21.0 "5/5
 passes" is read as the claim too (N/N only: "3/5 passed" is a run that failed). Since v3.22.0 the
