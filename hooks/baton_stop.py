@@ -2479,6 +2479,19 @@ def main() -> int:
     if drafts:
         rec = _ss().lessons_load().get("L5", {})
         listed = "\n".join(f"  - {what}: \"{' '.join(text.split())[:70]}...\"" for _k, what, text in drafts)
+        # Rows 210 and 207: the goal goes with the ask -- a reviewer with the brief and not the goal
+        # passed a change that met the brief and broke the goal -- and the check is asked to run
+        # apart from this conversation, where the agent can. Only for a turn tied to one task.
+        goal = ""
+        try:
+            task = turn_task(root, transcript)
+            fm = _parser()((task[0] / name).read_text("utf-8-sig", errors="replace")) if task else {}
+            done = " ".join(str(fm.get("done_when") or "").split())
+            if done:
+                goal = (f"The task's goal (`done_when:` of {task[0].name}): \"{done[:300]}\" -- judge "
+                        "the text against it too, not only against what was asked this turn. ")
+        except Exception:
+            goal = ""
         parts.append(
             f"Baton, lesson L5 (devil's advocate) -- text is going out from this turn:\n{listed}\n\n"
             "Which sentence in it states a fact about us or our state? For each: what would refute "
@@ -2486,7 +2499,10 @@ def main() -> int:
             f"ZA-OPRAVYANE, docs)? Look now, then answer in the task's {name} entry, in a section "
             "`### Devil's advocate` (or `### Адвокат`): one line per claim, and `refuted: <the "
             "claim>` (`оборено:`) where one falls -- then correct the text before it goes out. "
-            "If nothing in it is a claim about us, say so in one line. "
+            "If nothing in it is a claim about us, say so in one line. " + goal
+            + "Where you can, run this check apart from this conversation -- a subagent given the "
+            "draft, the goal and where the records are, not your reasoning -- so the text is not "
+            "judged only by what wrote it. "
             f"(Asked once per draft. Counted: caught {rec.get('caught', 0)}, nothing "
             f"{rec.get('nothing', 0)}, of {rec.get('fired', 0)} asked.)")
     if rewritten:

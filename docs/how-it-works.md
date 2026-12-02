@@ -261,6 +261,13 @@ When the human says yes, the entry records their word and `awaiting:` is removed
 for a fix, the same. Nothing enforces either: a task marked `finished` should carry, in its
 last entry, the human's word that the result was accepted -- that is a convention, not a check.
 
+**What no hook compares** (rows 206, 208, 209, said here since v3.50.0). `asked:` is text: no hook
+compares it with the change that was made -- Stop names the test files a turn touched, it does not
+read a diff against the request (row 206) -- and no hook warns when an action goes against it
+(row 209). Both need the meaning of the request, which a hook without a model does not have.
+`awaiting:` is written by the agent only; no hook sets it when a result is delivered (row 208),
+because nothing a hook sees tells a delivered result from a draft.
+
 `deadline:` and `timing: srok:YYYY-MM-DD` are the same deadline written two ways — the hook
 reads either, so a folder can keep the date where it reads best.
 
@@ -907,6 +914,18 @@ the situation arose, `caught` when the mistake happened. The counters are in
   or ran no tests is counted `caught` -- the one catch here that is measured, not written. `caught`
   counts both kinds, a `refuted:` line and a pinned run that disagreed, and does not tell them
   apart; a run's catch has no `fired` of its own, so "caught N of M asked" can show N above M.
+- **L4 cannot see a test that passes without testing** (row 218, said here since v3.50.0). A test
+  that returns before its assertion, or catches the error it should fail on, is "passed" -- to the
+  runner, to the pinned command and so to L4. A pinned run's exit code says the suite ran clean,
+  not that the change was tested; `tools/baton_rootcause.py` (a test that fails without the fix)
+  is the check for that, run by hand.
+- **L5 runs in the same session** (rows 207 and 210). The agent that wrote the text is asked to
+  attack it: the same model, with the same context. Since v3.50.0 the ask carries the task's
+  `done_when:` when the turn is tied to one task -- a reviewer given the brief and not the goal
+  passed a v3.48.0 change that met the brief by dropping `next` from every task -- and asks the
+  agent to run the check apart from the conversation where it can (a subagent given the draft,
+  the goal and where the records are). That is asked, not enforced: a hook cannot start a
+  session. The review tools (`baton_review.py`) still send no `done_when`.
 - **Not a lesson: looping** (ZA-OPRAVYANE row 45, measured 22 October 2026, not added). The
   proposal: the same tool with the same input returning the same error three times in a row,
   then one note to change the approach. In the 26,747 tool calls of the 404 transcripts on the
