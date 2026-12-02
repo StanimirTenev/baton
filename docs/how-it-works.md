@@ -1197,6 +1197,9 @@ Asked for a dry run on staging; ran it on a copy of production instead — stagi
 ### Changed: old → new
 `MIGRATION_BATCH`: `50000` → `10000` (the 50k batch locked the table for 40 s)
 
+### Decided with the human
+Run the migration before or after the March billing run? → "After. Nothing moves before the run."
+
 ### Open / notes
 `tax_region` has no target column at all — ask before inventing one.
 Do not trust `legacy_ref` being null to mean unused; 300 rows carry an empty string.
@@ -1204,7 +1207,10 @@ Do not trust `legacy_ref` being null to mean unused; 300 rows carry an empty str
 
 **Corrections** (done versus asked) and **Changed: old → new** appear only when there is
 something to put in them: they are the two things a reader cannot reconstruct from the result
-alone. **A secret never goes into an entry** — write `[secret removed]` and where it lives.
+alone. Since v3.50.0 a third, **Decided with the human** (row 234): when the human answered a
+question or chose between options, the question and their answer, one per line -- a decision
+made in the chat was otherwise lost inside *Done*. The same rule: left out when there is none.
+No hook reads it. **A secret never goes into an entry** — write `[secret removed]` and where it lives.
 
 **Write it for the next agent, not for the human.** The next session has your files and
 nothing else. So record what you would need to continue: what was decided and why, what was

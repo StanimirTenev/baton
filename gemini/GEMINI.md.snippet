@@ -47,11 +47,14 @@ Prepend an entry to `LOGBOOK.md`. Newest first, so the top of the file is the pr
 ### Changed: old → new
 (only when a value, setting or decision was replaced: `old` → `new`)
 
+### Decided with the human
+(only when the human answered a question or chose between options: the question → their answer)
+
 ### Open / notes
 ...
 ```
 
-The two middle sections are left out when there is nothing to put in them. **Never write a
+The three middle sections are left out when there is nothing to put in them. **Never write a
 secret** (key, password, token, private URL with a credential) into an entry: write
 `[secret removed]` and say where the secret actually lives.
 
