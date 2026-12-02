@@ -317,7 +317,10 @@ v3.48.0:
 `- 7 · pricing 🔴 [high] ⚠plan ⚠I/A 27 — next move`. The tags: `⚠plan` (an open plan, below),
 `⚠I/A N` (unverified claims older than 30 days), `⚠undated N`, `⚠code` (the repository moved
 past `code:`), `⚠skill`, `⚠ref` (`next` names a file older than the logbook), `⚠review`
-(shelf life), `⚠next` (a pointer over 240 characters), `⚠retired`, `⚠parent`. One line under
+(shelf life), `⚠next` (a pointer over 240 characters), `⚠retired`, `⚠parent`, and since v3.50.0
+`⚠tests`: the test command a human pinned (lesson L4) disagreed with the top entry's "tests pass" --
+failed, or ran no tests -- and that entry is still the top one; a new entry ends it (row 229; until
+then it was said once and kept only in `baton.tests.<folder>.json`). One line under
 the groups counts each kind present, says what it means, and gives the command that prints every
 check's full sentence, as the board said it before:
 

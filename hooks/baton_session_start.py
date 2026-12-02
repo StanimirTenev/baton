@@ -1649,12 +1649,14 @@ CHECKS = {
     "next": "`next` over 240 characters",
     "retired": "a retired constraint whose text is still there",
     "parent": "`parent:` cannot fold it, so it stands alone",
+    "tests": "the pinned test run disagreed with the top entry's \"tests pass\"; no entry since",
 }
 # The tag legend's short form, the fourth thing shortened (before any `next`).
 CHECKS_SHORT = {"plan": "open plan: task not done", "I/A": "unverified claims", "undated":
                 "undated claims", "code": "code moved", "skill": "skill missing/stale", "ref":
                 "`next` file older", "review": "review due", "next": "`next` too long",
-                "retired": "retired text present", "parent": "parent cannot fold it"}
+                "retired": "retired text present", "parent": "parent cannot fold it",
+                "tests": "pinned tests disagreed"}
 REMIND_ITEM = re.compile(r"^\s*(\d{4}-\d\d-\d\d|\d{1,2}\.\d{1,2}\.\d{4})\s*[:—–-]\s*(\S.*)$")
 
 
@@ -1669,6 +1671,22 @@ def reminders(fm: dict) -> list:
         day = _as_date(m.group(1)) if m else None
         out.append((day, m.group(2).strip()) if day else (None, str(item).strip()))
     return out
+
+
+def pinned_disagreed(folder: Path, text: str) -> str | None:
+    """Row 229: what the pinned test run said, when it disagreed with the entry it ran for -- failed,
+    or ran no tests -- and that entry is still the top one. A new entry is the acknowledgement."""
+    try:
+        rec = json.loads(tests_file(folder.name).read_text("utf-8"))
+    except Exception:
+        return None
+    if rec.get("state") != "done" or rec.get("verdict") not in ("failed", "no tests ran"):
+        return None
+    top = next((ln for ln in text.splitlines() if _ENTRY_HEADING.match(ln)), None)
+    if top is None or top.strip() != str(rec.get("entry", "")).strip():
+        return None
+    return (f"{tests_verdict(rec)} at {str(rec.get('finished', ''))[:16].replace('T', ' ')} -- "
+            f"`{rec.get('command', '')}`, for the entry \"{top[3:60].strip()}\"")
 
 
 def last_entry(text: str, logbook: Path) -> date | None:
@@ -1770,6 +1788,12 @@ def scan(folders: list, name: str, today: date) -> list:
             tags.append(("retired", "⚠retired"))
             stale.append(f"- {f.name} — a constraint marked as **retired** whose text "
                          f"is still there: {', '.join(alive)}")
+        disagreed = pinned_disagreed(f, text)
+        if disagreed:
+            tags.append(("tests", "⚠tests"))
+            stale.append(f"- {f.name} — the pinned test run disagreed with the top entry's "
+                         f"\"tests pass\": {disagreed}. Still the top entry: no entry has said "
+                         "what came of it")
         dl = deadline(fm)
         r.update(dl=dl, q=open_questions(f), last=last_entry(text, lb))
         if str(fm.get("awaiting") or "").strip():
