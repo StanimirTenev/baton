@@ -2537,6 +2537,13 @@ if __name__ == "__main__":
         # for /baton-doctor and the next SessionStart (row 36).
         _beat(exc)
         _ledger()             # a crash lets the turn through too: the ledger still records
+        try:      # and the human hears it now, not at the next start (row 217): the class only
+            sys.stdout.buffer.write(json.dumps({"systemMessage": (
+                f"Baton: the Stop hook crashed ({type(exc).__name__}); this turn was not checked "
+                "for unrecorded work. /baton-doctor shows it.")}).encode("utf-8"))
+            sys.stdout.flush()
+        except Exception:
+            pass
         sys.exit(0)
     _beat()
     sys.exit(code)
