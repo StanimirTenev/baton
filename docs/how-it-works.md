@@ -680,12 +680,17 @@ counts as fixed too, and a fix made because the agent would have made it anyway 
 
 ## After compaction: the agent writes the logbook first
 
-When Claude Code compacts a long conversation, the older part survives only as a summary -- and
-the next compaction thins it further. A compaction can be prepared early and applied later, so the
+When Claude Code compacts a long conversation, the older part survives in the agent's context
+only as a summary -- and the next compaction thins it further. A compaction can be prepared early and applied later, so the
 newest messages may follow the summary word for word, unseen by it (row 184). Right after a
 compaction, Baton tells the agent to write the logbook entry of every task worked on in this session
 from the summary and from the messages after it (decisions and conversations count, not only files), names the task folders
-holding this session's unrecorded work, and does **not** show the board again.
+holding this session's unrecorded work, and does **not** show the board again. Since v3.50.0 it
+also names the session's transcript file: the lines before the compaction stay in it (seen on a
+compacted session on 02.12: 970 lines before the compaction marker), so the older part can still be
+searched there (row 154). The folders named are the ones this session's own tool calls touched, read
+from the transcript as Stop reads them; a file another session saved in the same hour is not named
+(row 150).
 
 It happens at SessionStart with `source: "compact"`, not in a PreCompact hook. A PreCompact hook
 can block the compaction, and one that exits 0 without blocking has its stdout used by Claude Code

@@ -2888,7 +2888,7 @@ def compacted(own: dict) -> str:
     one that exits 0 without blocking has its stdout used as instructions for the compaction
     summary, and its `systemMessage` is discarded (code.claude.com/docs/en/hooks#precompact).
     Baton ships no PreCompact hook (yet). So the reminder comes right after,
-    while the summary still holds what was done. Not the board: before v3.12.0 this case got
+    while the summary and the transcript still hold what was done. Not the board: before v3.12.0 this case got
     the whole board again, with the instruction to open the next reply with it."""
     root, name = config()
     folders: list[str] = []
@@ -2899,21 +2899,31 @@ def compacted(own: dict) -> str:
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
         if root.is_dir():
-            folders = mod.unrecorded(root, name,
-                                     mod.session_started(str(own.get("transcript_path") or "")))
+            # Row 150: this session's calls, as Stop reads them -- a file another session saved
+            # in the same hour is not this session's work. The host, so a Codex rollout is read
+            # as one.
+            transcript = str(own.get("transcript_path") or "")
+            mod.HOST = _baton.host(own, os.environ) if _baton else mod.HOST
+            folders = mod.unrecorded(root, name, mod.session_started(transcript), transcript)
             lost = mod.lost_note(mod.LOST, mod.FORGOT) if mod.LOST or mod.FORGOT else ""
     except Exception:
         folders = []
     # Row 184 (18.11): Claude Code can prepare a compaction early and apply it later, so the
     # newest messages may follow the summary word for word, unseen by it. The text said what came
     # before "now exists only in the summary", and the entry was written from the older part.
-    text = ("Baton: the conversation was just compacted. The older part of it now exists only "
-            "in the summary above, and the next compaction will thin it further. Any messages "
-            "after the summary are newer than it, and the summary has not seen them. "
-            f"Before going on, write the {name} entry for every task worked on in this session "
+    # Row 154 (16.11): the lines before the compaction stay in the transcript file (checked 02.12
+    # on a compacted session), so the entry need not rest on the summary alone.
+    transcript = str(own.get("transcript_path") or "")
+    source = (f" The whole conversation, the older part included, is still on disk in this "
+              f"session's transcript, {transcript} (JSONL, one message per line): search it for "
+              "what the summary leaves out." if transcript else "")
+    text = ("Baton: the conversation was just compacted. In your context the older part of it is "
+            "now the summary above, and the next compaction will thin it further. Any messages "
+            "after the summary are newer than it, and the summary has not seen them." + source
+            + f" Before going on, write the {name} entry for every task worked on in this session "
             "that its logbook does not yet record -- what was asked, what was done, the result, "
-            "what is still open -- from the summary and from the messages after it, while both "
-            "are still here. Decisions and conversations count, not only files. Then continue "
+            "what is still open -- from the summary, the messages after it and the transcript. "
+            "Decisions and conversations count, not only files. Then continue "
             "with the human's work; do not show the board again.")
     if folders:
         text += ("\n\nTask folders holding this session's work, newer than their "
