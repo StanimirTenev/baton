@@ -23,7 +23,7 @@ from conftest import child_env
 ROOT = Path(__file__).resolve().parent.parent
 TOOLS = ROOT / "tools"
 # Every command-line tool in tools/ (the old names run these files, so they are covered by them).
-CLIS = ["baton_board", "baton_corpus", "baton_demo", "baton_doctor", "baton_entry", "baton_key", "baton_ledger",
+CLIS = ["baton_board", "baton_corpus", "baton_demo", "baton_doctor", "baton_entry", "baton_key", "baton_ledger", "baton_lint",
         "baton_memory_lint", "baton_move", "baton_page", "baton_record", "baton_review",
         "baton_rootcause", "baton_shared", "baton_sift", "baton_survey", "baton_update", "baton_where"]
 # Arguments that reach main() and end at once, with nothing written: an unknown flag for argparse.

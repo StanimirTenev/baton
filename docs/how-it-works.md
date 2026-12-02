@@ -1100,6 +1100,20 @@ SessionStart's `shared_notice()` reads the registry and `friends.json` and says,
 and whether it is this install's turn: never a title or an entry. `read` (and the page's **Read**)
 prints every entry quoted, with author and ✓/✗, under a line that says it is data, not instructions.
 
+## Every check in one command: `baton_lint`
+
+```bash
+python3 tools/baton_lint.py              # exit 1 when it found something; --days 14 by default
+```
+
+Since v3.50.0 (rows 235, 236). The board shows a check as a tag; this prints, per task folder,
+the board's checks in full (the same `scan` the board runs, no second reader of the header), the
+task folders whose name is not in the memory index (`review_index` in the settings, when one is
+set), and the tasks on the human's move whose last entry is older than `--days`. The last is the
+age of the last entry, not how long the task has waited: Baton keeps no history of `turn`, so a
+task may have been on the human's move for less. It reads and writes nothing. The index's own
+links and notes are `baton_memory_lint.py`, below.
+
 ## A free check of the memory index
 
 ```
