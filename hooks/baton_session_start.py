@@ -89,7 +89,7 @@ def not_tasks(root: Path) -> list[str]:
     ZA-OPRAVYANE row 31 (2026-10-21): one stray folder made every review PARTIAL, and nothing
     let a folder say it was not a task."""
     try:
-        lines = (root / ".batonignore").read_text("utf-8-sig").splitlines()
+        lines = (root / ".batonignore").read_text("utf-8-sig", errors="replace").splitlines()
     except OSError:
         return []
     return [ln.strip().rstrip("/") for ln in lines if ln.strip() and not ln.strip().startswith("#")]
@@ -2250,7 +2250,7 @@ def ignore_news(root: Path, logbook: str) -> str | None:
     import fnmatch
     def lines(path: Path) -> list:
         try:
-            raw = path.read_text("utf-8-sig").splitlines()
+            raw = path.read_text("utf-8-sig", errors="replace").splitlines()
         except OSError:
             return []
         return [ln.strip() for ln in raw if ln.strip() and not ln.strip().startswith("#")]
@@ -2408,7 +2408,7 @@ def interrupted_notice(own: dict, root: Path, name: str) -> str | None:
     if task is None:
         return None
     book = task[0] / name
-    top = stop.top_entry(book.read_text("utf-8-sig")) if book.is_file() else None
+    top = stop.top_entry(book.read_text("utf-8-sig", errors="replace")) if book.is_file() else None
     entry = f"its newest entry is \"{top[0][3:].strip()[:100]}\"" if top else f"its {name} has no entry yet"
     day = "" if when.date() == date.today() else f" on {when:%Y-%m-%d}"
     return (f"⏸ Baton: the last turn in {task[0].name} was cut off at {when:%H:%M}{day}, with no "

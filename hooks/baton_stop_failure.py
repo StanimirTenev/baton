@@ -68,7 +68,7 @@ def stub(payload: dict, error: str) -> Path | None:
             "### Files written in that turn\n"
             + ("\n".join(f"- {f}" for f in files) if files else "none (shell or other calls only)")
             + "\n\n### Still open\nThe entry for this work is still owed; Stop asks for it.\n")
-    top = stop.top_entry(book.read_text("utf-8-sig"))
+    top = stop.top_entry(book.read_text("utf-8-sig", errors="replace"))
     if top is not None and top[1].strip() == body.strip():
         return None           # a spent quota fails every retry: one stub says it
     # Not the entry for the work: the recorded time stays, so the work still counts as unrecorded.
@@ -83,7 +83,7 @@ def stub(payload: dict, error: str) -> Path | None:
     import io
     with contextlib.redirect_stdout(io.StringIO()):
         entry.write_entry(str(book), body, title=f"turn ended on {error}")
-    text = stop._body(book.read_text("utf-8-sig"))
+    text = stop._body(book.read_text("utf-8-sig", errors="replace"))
     import hashlib
     bodies[str(folder)] = [hashlib.sha1(text.encode("utf-8")).hexdigest(), recorded,
                            stop._entries(text)]

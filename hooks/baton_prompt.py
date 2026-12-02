@@ -227,7 +227,7 @@ def touched(root: Path, logbook: str, prompt: str) -> list[tuple[str, str, str]]
         if not book.is_file():
             continue
         try:
-            text = book.read_text("utf-8-sig")
+            text = book.read_text("utf-8-sig", errors="replace")
         except OSError:
             continue
         head = _parse(text)

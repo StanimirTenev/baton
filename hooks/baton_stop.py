@@ -71,7 +71,7 @@ WALK_CAP = 10_000
 
 def _lines(path: Path) -> list[str]:
     try:
-        lines = path.read_text("utf-8-sig").splitlines()
+        lines = path.read_text("utf-8-sig", errors="replace").splitlines()
     except OSError:
         return []
     return [ln.strip() for ln in lines if ln.strip() and not ln.strip().startswith("#")]
@@ -329,7 +329,7 @@ def recorded_time(folder: Path, logbook: Path, bodies: dict) -> float:
     """
     mtime = logbook.stat().st_mtime
     try:
-        body = _body(logbook.read_text("utf-8-sig"))
+        body = _body(logbook.read_text("utf-8-sig", errors="replace"))
     except OSError:
         return mtime
     digest = hashlib.sha1(body.encode("utf-8")).hexdigest()
@@ -661,7 +661,7 @@ def _criterion(logbook: Path) -> bool:
     No header is no. Read through the shared parser: a reader of its own learned only the
     Bulgarian name and would have asked for a criterion an English header already has."""
     try:
-        fm = _parser()(logbook.read_text("utf-8-sig"))
+        fm = _parser()(logbook.read_text("utf-8-sig", errors="replace"))
     except Exception:
         return False
     return str(fm.get("done_when", "")).strip() != ""
@@ -726,7 +726,7 @@ def future_dated(root: Path, name: str, since: float | None = None) -> list[str]
     for folder in _ss().task_folders(root):
         book = folder / name
         try:
-            text = book.read_text("utf-8-sig")
+            text = book.read_text("utf-8-sig", errors="replace")
             saved = book.stat().st_mtime
         except OSError:
             continue
@@ -792,7 +792,7 @@ def hand_typed_hours(root: Path, name: str, now: datetime | None = None,
     out = []
     for folder in _ss().task_folders(root):
         try:
-            text = (folder / name).read_text("utf-8-sig")
+            text = (folder / name).read_text("utf-8-sig", errors="replace")
             saved = datetime.fromtimestamp((folder / name).stat().st_mtime)
         except OSError:
             continue
@@ -1016,7 +1016,7 @@ def _changed_tops(root: Path, name: str, since: float | None, transcript: str | 
         book = folder / name
         try:
             saved = book.stat().st_mtime
-            text = book.read_text("utf-8-sig")
+            text = book.read_text("utf-8-sig", errors="replace")
         except OSError:
             continue
         if saved < since:
@@ -1784,7 +1784,7 @@ def _fixed(lesson: str, book: Path, heading: str | None = None) -> bool | None:
     one when it is not there? None: the logbook cannot be read. Only the newest was read, so a
     claim fixed in the session's second entry was counted not fixed (row 71, after row 59)."""
     try:
-        text = book.read_text("utf-8-sig")
+        text = book.read_text("utf-8-sig", errors="replace")
         saved = datetime.fromtimestamp(book.stat().st_mtime)
     except OSError:
         return None
