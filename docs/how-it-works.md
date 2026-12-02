@@ -1086,7 +1086,13 @@ python3 tools/baton_memory_lint.py ~/.claude/projects/<project>/memory/MEMORY.md
 
 Three questions, no model, nothing sent: does every link in the index lead to a file that
 exists, does every Markdown file in the index's folder have a line in it, and which files
-changed after the line that points to them? A memory file without a line is invisible -- the
+changed after the line that points to them? And since v3.50.0 a fourth (row 157): which paths
+under the home folder, named in backticks in the index or a note (`~/scripts/deploy.sh`), do not
+exist on this machine -- the links were checked, the paths inside the notes were not. A server's
+or another computer's path cannot be checked from here and is not named, nor is a placeholder
+(`...`, `<x>`, `*`). Run on the maintainer's memory on 02.12: 4 of 242 such paths named -- three files no
+longer at that path, and one placeholder the filter does not catch (`~/zadachi/X/DNEVNIK.md`;
+`~/zadachi/X/...` is skipped). A memory file without a line is invisible -- the
 index is what a session reads first. It reports and never edits the index; exit 1 when it found
 something. Without a path it checks `review_index` from the settings.
 
