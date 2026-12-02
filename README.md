@@ -83,6 +83,7 @@ or that it crashed.
 
 ## News
 
+- **2026-12-02, v3.50.0** -- a demo with no key (`tools/baton_demo.py`), every check in one command (`tools/baton_lint.py`), a failed pinned test run on the board (`⚠tests`), "Where it works" says how each host was checked.
 - **2026-11-29, v3.49.0** -- show the screen: a recording or a video you have becomes `zapis.md` in the task folder (`tools/baton_record.py`); every tool speaks UTF-8 on a Windows cp1252 console (issue #3); card headings as sentences.
 - **2026-11-28, v3.48.0** -- the board reaches the agent whole: each check a tag on its task's line, never over 9,000 characters, sub-tasks (`parent:`), reminders (`remind:`), a freeze suggestion.
 - **2026-11-27, v3.47.0** -- a delivered result waits in a group of its own on the board (`awaiting:`), open questions for you are counted from `QUESTIONS.md`, optional `asked:` and `model:` in the header, a block for agents without hooks.
