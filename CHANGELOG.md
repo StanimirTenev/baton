@@ -31,8 +31,8 @@ What changed in each version of [Baton](README.md), newest first. The notes of a
   entry from the summary; the lines before a compaction stay in the transcript file (seen on a
   compacted session: 970 lines before the marker), so it now names that file as where the older
   part can be read.
-- **The hand-back numbers add up.** Row 228: on this machine 326 turns were counted handed back,
-  against 181 recorded after and 144 passed. A turn that ended after its hand-back without the
+- **The hand-back numbers add up.** Row 228: on this machine the turns counted handed back were
+  one more than those recorded after plus those passed. A turn that ended after its hand-back without the
   second Stop (interrupted by the human, or by an API error) had its mark replaced by the next
   turn's hand-back, uncounted. Reproduced in a test; the next Stop now counts it as
   `unresolved`, and `/baton-doctor` shows it. Not claimed: that this was the cause of that one

@@ -225,8 +225,8 @@ def test_an_interrupted_hand_back_is_not_handed_back_in_a_later_turn(tmp_path):
 
 
 def test_an_interrupted_hand_back_is_counted_so_the_numbers_add_up(tmp_path):
-    """ZA-OPRAVYANE row 228 (30.11): the live counters did not add up -- handed back 306, recorded
-    after 168 + passed 137 = 305; on 02.12 326 against 181 + 144, still one short. A turn ended
+    """ZA-OPRAVYANE row 228 (30.11): the live counters did not add up -- handed back was one more
+    than recorded after + passed, on 30.11 and again on 02.12. A turn ended
     after its hand-back without the second Stop (the human interrupted it, or an API error ended
     it) left its `blocked:` mark, and the next turn's own hand-back replaced it uncounted. The next
     Stop now counts it as `unresolved`, and handed back = recorded after + passed + unresolved."""

@@ -664,7 +664,7 @@ hand-back** and how many **passed without one** -- Stop hands a turn back at mos
 v3.29.0; once before), so an agent that ignores the note gets through, and until now that left no
 trace. Since v3.50.0 a fourth number, **turn ended without the second Stop**: a turn interrupted
 after its hand-back (by the human, or by an API error) never reached the pass that counts it, so the
-three did not add up -- 326 handed back against 181 + 144 on this machine on 02.12 (row 228). The
+three did not add up -- one short on this machine (row 228). The
 next Stop counts it, and handed back = recorded after + passed + that one, for what is counted from
 then on.
 
@@ -705,7 +705,8 @@ from the summary and from the messages after it (decisions and conversations cou
 holding this session's unrecorded work, and does **not** show the board again. Since v3.50.0 it
 also names the session's transcript file: the lines before the compaction stay in it (seen on a
 compacted session on 02.12: 970 lines before the compaction marker), so the older part can still be
-searched there (row 154). The folders named are the ones this session's own tool calls touched, read
+searched there (row 154). That was seen in Claude Code's transcripts only, so the file is named
+under Claude Code only, and only when it exists. The folders named are the ones this session's own tool calls touched, read
 from the transcript as Stop reads them; a file another session saved in the same hour is not named
 (row 150).
 

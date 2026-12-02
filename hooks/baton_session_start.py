@@ -2937,16 +2937,20 @@ def compacted(own: dict) -> str:
     # before "now exists only in the summary", and the entry was written from the older part.
     # Row 154 (16.11): the lines before the compaction stay in the transcript file (checked 02.12
     # on a compacted session), so the entry need not rest on the summary alone.
+    # Seen in Claude Code's transcripts only: under another host, nothing is said about it.
     transcript = str(own.get("transcript_path") or "")
+    host = _baton.host(own, os.environ) if _baton else "unknown"
     source = (f" The whole conversation, the older part included, is still on disk in this "
               f"session's transcript, {transcript} (JSONL, one message per line): search it for "
-              "what the summary leaves out." if transcript else "")
+              "what the summary leaves out."
+              if transcript and host in ("claude", "unknown") and Path(transcript).is_file() else "")
     text = ("Baton: the conversation was just compacted. In your context the older part of it is "
             "now the summary above, and the next compaction will thin it further. Any messages "
             "after the summary are newer than it, and the summary has not seen them." + source
             + f" Before going on, write the {name} entry for every task worked on in this session "
             "that its logbook does not yet record -- what was asked, what was done, the result, "
-            "what is still open -- from the summary, the messages after it and the transcript. "
+            "what is still open -- from the summary and the messages after it" + (
+                " and the transcript" if source else "") + ". "
             "Decisions and conversations count, not only files. Then continue "
             "with the human's work; do not show the board again.")
     if folders:

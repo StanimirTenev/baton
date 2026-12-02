@@ -44,7 +44,12 @@ Needs Python 3.8 or later; on Windows the plugin also needs Git for Windows, and
 the clone: the tools, the doctor too, run from it. An agent installing Baton for you reads
 [docs/install.md](docs/install.md) first. Then start a new Claude Code session.
 
-To see it before installing anything, from a clone: `python3 tools/baton_demo.py` (since v3.50.0).
+To see it before installing anything, from a clone (since v3.50.0):
+
+```bash
+python3 tools/baton_demo.py
+```
+
 It runs the real hooks on a made-up task in a throwaway folder -- the board, a turn handed back,
 lesson L1 on an hour typed by hand -- with no key, no model and no session; the agent's part is
 scripted. The folder, and everything the hooks keep, is deleted at the end (`--keep` leaves it).

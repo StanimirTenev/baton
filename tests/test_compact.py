@@ -203,3 +203,13 @@ def test_after_compaction_the_transcript_is_named_as_the_source(tmp_path):
                      )["hookSpecificOutput"]["additionalContext"]
     assert str(transcript) in ctx
     assert "exists only in the summary" not in ctx
+
+
+def test_under_another_host_the_transcript_is_not_promised(tmp_path):
+    """The older lines were seen to stay in Claude Code's transcripts only; under Codex (a payload
+    with `turn_id`) the file is not named as holding them."""
+    root, transcript = _setup(tmp_path)
+    ctx = json.loads(_run(tmp_path, root, {"source": "compact", "session_id": "s1", "turn_id": "t1",
+                                           "transcript_path": str(transcript)})
+                     )["hookSpecificOutput"]["additionalContext"]
+    assert "compacted" in ctx and str(transcript) not in ctx
