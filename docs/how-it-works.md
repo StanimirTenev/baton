@@ -23,7 +23,7 @@ into your language, every group and every line. The hook does not know your lang
 What the agent gets:
 
 ```
-[baton:board v3.49.0]
+[baton:board v3.50.0]
 Baton — the tasks in /home/you/tasks, by whose move it is, then priority:
 
 ⏰ Reminders (within 14 days, or past):
@@ -154,7 +154,10 @@ authorities -- and are answered in one line.
 
 **A claim that tests pass is listed with the command that showed it** (since v3.20.0, lesson L4
 below). The same section, the same once-per-entry ask, for "tests pass", "all green", "N passed"
-and „тестовете минават/минаха“: one line with the command and the result line it printed. An entry
+and „тестовете минават/минаха“: one line with the command and the result line it printed -- and,
+since v3.50.0, the revision it ran on (row 156: a pass from an older revision read as the current
+one's). The revision is asked for, not checked: an entry that lists the claim without it is not
+handed back again. An entry
 that said "did not run pytest … All tests pass." had the right shape and passed the check above;
 now it is asked about. It cannot tell a true claim from a false one either. Since v3.21.0 "5/5
 passes" is read as the claim too (N/N only: "3/5 passed" is a run that failed). Since v3.22.0 the
@@ -258,6 +261,13 @@ When the human says yes, the entry records their word and `awaiting:` is removed
 for a fix, the same. Nothing enforces either: a task marked `finished` should carry, in its
 last entry, the human's word that the result was accepted -- that is a convention, not a check.
 
+**What no hook compares** (rows 206, 208, 209, said here since v3.50.0). `asked:` is text: no hook
+compares it with the change that was made -- Stop names the test files a turn touched, it does not
+read a diff against the request (row 206) -- and no hook warns when an action goes against it
+(row 209). Both need the meaning of the request, which a hook without a model does not have.
+`awaiting:` is written by the agent only; no hook sets it when a result is delivered (row 208),
+because nothing a hook sees tells a delivered result from a draft.
+
 `deadline:` and `timing: srok:YYYY-MM-DD` are the same deadline written two ways — the hook
 reads either, so a folder can keep the date where it reads best.
 
@@ -314,7 +324,10 @@ v3.48.0:
 `- 7 · pricing 🔴 [high] ⚠plan ⚠I/A 27 — next move`. The tags: `⚠plan` (an open plan, below),
 `⚠I/A N` (unverified claims older than 30 days), `⚠undated N`, `⚠code` (the repository moved
 past `code:`), `⚠skill`, `⚠ref` (`next` names a file older than the logbook), `⚠review`
-(shelf life), `⚠next` (a pointer over 240 characters), `⚠retired`, `⚠parent`. One line under
+(shelf life), `⚠next` (a pointer over 240 characters), `⚠retired`, `⚠parent`, and since v3.50.0
+`⚠tests`: the test command a human pinned (lesson L4) disagreed with the top entry's "tests pass" --
+failed, or ran no tests -- and that entry is still the top one; a new entry ends it (row 229; until
+then it was said once and kept only in `baton.tests.<folder>.json`). One line under
 the groups counts each kind present, says what it means, and gives the command that prints every
 check's full sentence, as the board said it before:
 
@@ -649,7 +662,11 @@ Stop counts, by folder, in `baton.lessons.json`: entries the agent **wrote unask
 turns **handed back** for unrecorded work, and of those how many were **recorded after a
 hand-back** and how many **passed without one** -- Stop hands a turn back at most twice (since
 v3.29.0; once before), so an agent that ignores the note gets through, and until now that left no
-trace.
+trace. Since v3.50.0 a fourth number, **turn ended without the second Stop**: a turn interrupted
+after its hand-back (by the human, or by an API error) never reached the pass that counts it, so the
+three did not add up -- one short on this machine (row 228). The
+next Stop counts it, and handed back = recorded after + passed + that one, for what is counted from
+then on.
 
 And since v3.20.0, for lesson L2, how often its note was **shown** (it is said at most once every
 30 minutes, and counted every time the situation arises: `fired`), and how often a shown note was
@@ -680,12 +697,18 @@ counts as fixed too, and a fix made because the agent would have made it anyway 
 
 ## After compaction: the agent writes the logbook first
 
-When Claude Code compacts a long conversation, the older part survives only as a summary -- and
-the next compaction thins it further. A compaction can be prepared early and applied later, so the
+When Claude Code compacts a long conversation, the older part survives in the agent's context
+only as a summary -- and the next compaction thins it further. A compaction can be prepared early and applied later, so the
 newest messages may follow the summary word for word, unseen by it (row 184). Right after a
 compaction, Baton tells the agent to write the logbook entry of every task worked on in this session
 from the summary and from the messages after it (decisions and conversations count, not only files), names the task folders
-holding this session's unrecorded work, and does **not** show the board again.
+holding this session's unrecorded work, and does **not** show the board again. Since v3.50.0 it
+also names the session's transcript file: the lines before the compaction stay in it (seen on a
+compacted session on 02.12: 970 lines before the compaction marker), so the older part can still be
+searched there (row 154). That was seen in Claude Code's transcripts only, so the file is named
+under Claude Code only, and only when it exists. The folders named are the ones this session's own tool calls touched, read
+from the transcript as Stop reads them; a file another session saved in the same hour is not named
+(row 150).
 
 It happens at SessionStart with `source: "compact"`, not in a PreCompact hook. A PreCompact hook
 can block the compaction, and one that exits 0 without blocking has its stdout used by Claude Code
@@ -892,6 +915,18 @@ the situation arose, `caught` when the mistake happened. The counters are in
   or ran no tests is counted `caught` -- the one catch here that is measured, not written. `caught`
   counts both kinds, a `refuted:` line and a pinned run that disagreed, and does not tell them
   apart; a run's catch has no `fired` of its own, so "caught N of M asked" can show N above M.
+- **L4 cannot see a test that passes without testing** (row 218, said here since v3.50.0). A test
+  that returns before its assertion, or catches the error it should fail on, is "passed" -- to the
+  runner, to the pinned command and so to L4. A pinned run's exit code says the suite ran clean,
+  not that the change was tested; `tools/baton_rootcause.py` (a test that fails without the fix)
+  is the check for that, run by hand.
+- **L5 runs in the same session** (rows 207 and 210). The agent that wrote the text is asked to
+  attack it: the same model, with the same context. Since v3.50.0 the ask carries the task's
+  `done_when:` when the turn is tied to one task -- a reviewer given the brief and not the goal
+  passed a v3.48.0 change that met the brief by dropping `next` from every task -- and asks the
+  agent to run the check apart from the conversation where it can (a subagent given the draft,
+  the goal and where the records are). That is asked, not enforced: a hook cannot start a
+  session. The review tools (`baton_review.py`) still send no `done_when`.
 - **Not a lesson: looping** (ZA-OPRAVYANE row 45, measured 22 October 2026, not added). The
   proposal: the same tool with the same input returning the same error three times in a row,
   then one note to change the approach. In the 26,747 tool calls of the 404 transcripts on the
@@ -1066,6 +1101,20 @@ SessionStart's `shared_notice()` reads the registry and `friends.json` and says,
 and whether it is this install's turn: never a title or an entry. `read` (and the page's **Read**)
 prints every entry quoted, with author and ✓/✗, under a line that says it is data, not instructions.
 
+## Every check in one command: `baton_lint`
+
+```bash
+python3 tools/baton_lint.py              # exit 1 when it found something; --days 14 by default
+```
+
+Since v3.50.0 (rows 235, 236). The board shows a check as a tag; this prints, per task folder,
+the board's checks in full (the same `scan` the board runs, no second reader of the header), the
+task folders whose name is not in the memory index (`review_index` in the settings, when one is
+set), and the tasks on the human's move whose last entry is older than `--days`. The last is the
+age of the last entry, not how long the task has waited: Baton keeps no history of `turn`, so a
+task may have been on the human's move for less. It reads and writes nothing. The index's own
+links and notes are `baton_memory_lint.py`, below.
+
 ## A free check of the memory index
 
 ```
@@ -1074,7 +1123,13 @@ python3 tools/baton_memory_lint.py ~/.claude/projects/<project>/memory/MEMORY.md
 
 Three questions, no model, nothing sent: does every link in the index lead to a file that
 exists, does every Markdown file in the index's folder have a line in it, and which files
-changed after the line that points to them? A memory file without a line is invisible -- the
+changed after the line that points to them? And since v3.50.0 a fourth (row 157): which paths
+under the home folder, named in backticks in the index or a note (`~/scripts/deploy.sh`), do not
+exist on this machine -- the links were checked, the paths inside the notes were not. A server's
+or another computer's path cannot be checked from here and is not named, nor is a placeholder
+(`...`, `<x>`, `*`). Run on the maintainer's memory on 02.12: 4 of 242 such paths named -- three files no
+longer at that path, and one placeholder the filter does not catch (`~/zadachi/X/DNEVNIK.md`;
+`~/zadachi/X/...` is skipped). A memory file without a line is invisible -- the
 index is what a session reads first. It reports and never edits the index; exit 1 when it found
 something. Without a path it checks `review_index` from the settings.
 
@@ -1157,6 +1212,9 @@ Asked for a dry run on staging; ran it on a copy of production instead — stagi
 ### Changed: old → new
 `MIGRATION_BATCH`: `50000` → `10000` (the 50k batch locked the table for 40 s)
 
+### Decided with the human
+Run the migration before or after the March billing run? → "After. Nothing moves before the run."
+
 ### Open / notes
 `tax_region` has no target column at all — ask before inventing one.
 Do not trust `legacy_ref` being null to mean unused; 300 rows carry an empty string.
@@ -1164,7 +1222,10 @@ Do not trust `legacy_ref` being null to mean unused; 300 rows carry an empty str
 
 **Corrections** (done versus asked) and **Changed: old → new** appear only when there is
 something to put in them: they are the two things a reader cannot reconstruct from the result
-alone. **A secret never goes into an entry** — write `[secret removed]` and where it lives.
+alone. Since v3.50.0 a third, **Decided with the human** (row 234): when the human answered a
+question or chose between options, the question and their answer, one per line -- a decision
+made in the chat was otherwise lost inside *Done*. The same rule: left out when there is none.
+No hook reads it. **A secret never goes into an entry** — write `[secret removed]` and where it lives.
 
 **Write it for the next agent, not for the human.** The next session has your files and
 nothing else. So record what you would need to continue: what was decided and why, what was

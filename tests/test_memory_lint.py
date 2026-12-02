@@ -128,3 +128,25 @@ def test_a_logbook_growing_under_its_line_is_not_named(tmp_path):
     out = subprocess.run([sys.executable, str(TOOL), str(index)], capture_output=True, text=True,
                          env={**os.environ, "BATON_LOGBOOK": "LOGBOOK.md"})
     assert "changed after their line (0)" in out.stdout, out.stdout
+
+
+def test_a_home_path_inside_a_note_that_does_not_exist_is_named(tmp_path):
+    """ZA-OPRAVYANE row 157 (Blake Howe / Yevhenii Krymov, 16.11): the links were checked, the paths
+    inside the notes were not -- a note naming `~/scripts/deploy-old.sh`, long gone, passed clean.
+    A server's path (`/var/www`) cannot be checked from here and is not named; a placeholder neither."""
+    from conftest import child_env
+    home = tmp_path / "home"
+    (home / "scripts").mkdir(parents=True)
+    (home / "scripts" / "deploy.sh").write_text("x", "utf-8")
+    mem = tmp_path / "memory"
+    mem.mkdir()
+    (mem / "MEMORY.md").write_text("- [Deploy](deploy.md) -- how we deploy\n", "utf-8")
+    (mem / "deploy.md").write_text("Run `~/scripts/deploy.sh`, not `~/scripts/deploy-old.sh`.\n"
+                                   "On the server: `/var/www/site`. Per task: `~/zadachi/X/...`.\n",
+                                   "utf-8")
+    out = subprocess.run([sys.executable, str(TOOL), str(mem / "MEMORY.md")], capture_output=True,
+                         text=True, env=child_env(HOME=str(home)))
+    assert "deploy.md: ~/scripts/deploy-old.sh" in out.stdout, out.stdout
+    assert "deploy.md: ~/scripts/deploy.sh\n" not in out.stdout
+    assert "/var/www" not in out.stdout and "zadachi" not in out.stdout
+    assert out.returncode == 1

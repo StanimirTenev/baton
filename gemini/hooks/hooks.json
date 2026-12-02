@@ -24,19 +24,6 @@
         ]
       }
     ],
-    "BeforeTool": [
-      {
-        "matcher": "^(write_file|replace|run_shell_command)$",
-        "hooks": [
-          {
-            "type": "command",
-            "name": "baton-pretool",
-            "timeout": 10000,
-            "command": "sh \"${extensionPath}/../hooks/run.sh\" \"${extensionPath}/../hooks/baton_pretool.py\""
-          }
-        ]
-      }
-    ],
     "AfterAgent": [
       {
         "hooks": [

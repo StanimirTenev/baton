@@ -12,3 +12,4 @@ def test_every_place_that_teaches_the_entry_has_the_new_sections():
         assert "### Corrections" in text, rel
         assert "### Changed: old → new" in text, rel
         assert "[secret removed]" in text, rel
+        assert "### Decided with the human" in text, rel        # row 234, v3.50.0

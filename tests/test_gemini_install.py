@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parent.parent
 EXT = ROOT / "gemini"
 CMD = re.compile(r'sh "\$\{extensionPath\}/\.\./hooks/run\.sh" "\$\{extensionPath\}/\.\./hooks/(\w+\.py)"')
 WANT = {"SessionStart": "baton_session_start.py", "BeforeAgent": "baton_prompt.py",
-        "BeforeTool": "baton_pretool.py", "AfterAgent": "baton_stop.py"}
+        "AfterAgent": "baton_stop.py"}
 
 
 def _hooks():
@@ -54,7 +54,7 @@ def test_the_snippet_is_the_template():
     assert (EXT / "GEMINI.md.snippet").read_bytes() == (ROOT / "templates" / "CLAUDE.md").read_bytes()
 
 
-def test_the_four_gemini_events_each_start_a_shared_hook_through_run_sh():
+def test_the_gemini_events_each_start_a_shared_hook_through_run_sh():
     hooks = _hooks()
     assert set(hooks) == set(WANT), "Gemini has no PostToolBatch, StopFailure or SubagentStop"
     seconds = _claude_seconds()
@@ -70,13 +70,8 @@ def test_the_four_gemini_events_each_start_a_shared_hook_through_run_sh():
         assert handler["timeout"] == seconds[script] * 1000, f"{event}: milliseconds, not seconds"
 
 
-def test_before_tool_matches_gemini_s_write_and_shell_tools_only():
-    """Names from the bundle: WRITE_FILE_TOOL_NAME, EDIT_TOOL_NAME, SHELL_TOOL_NAME. HookPlanner
-    tests the matcher as `new RegExp(matcher).test(toolName)`, so it is anchored."""
-    (group,) = _hooks()["BeforeTool"]
-    pat = re.compile(group["matcher"])
-    for name in ("write_file", "replace", "run_shell_command"):
-        assert pat.search(name), name
-    for name in ("read_file", "read_many_files", "list_directory", "activate_skill",
-                 "mcp_fs_write_file", "replace_all", "Write", "Bash"):
-        assert not pat.search(name), name
+def test_no_before_tool_hook():
+    """ZA-OPRAVYANE row 173 (16.11): BeforeTool has no advisory channel and baton_pretool.py does not
+    read Gemini's tool names, so the hook ran on every write and shell call (~0.1 s) for nothing.
+    Dropped until L1 can be said under Gemini (AfterTool, not wired)."""
+    assert "BeforeTool" not in _hooks()

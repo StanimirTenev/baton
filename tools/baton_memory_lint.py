@@ -12,6 +12,10 @@ Three questions, no model, nothing sent:
     index said "we want the paper, it is behind a wall" five days after the detail file had
     recorded it as read; the first two questions passed it clean (ZA-OPRAVYANE row 29).
 A file without a line is invisible: the index is what a session reads first.
+And a fourth (v3.50.0, ZA-OPRAVYANE row 157): a path under the home folder, named in backticks
+inside the index or a note (`~/scripts/deploy.sh`), that does not exist on this machine. The
+links were checked; the paths inside the notes were not. Only `~/` and the home folder's own
+path: a server's or another computer's path cannot be checked from here, and is not named.
 
 The third is by file time, not by meaning: a changed file is a reason to read its line
 again, not proof the line is wrong. A line's time is remembered by its text, in
@@ -58,6 +62,30 @@ def lint(index: Path) -> tuple[list[str], list[str]]:
     unindexed = sorted(str(p.relative_to(base)) for p in base.rglob("*.md")
                        if p.resolve() != index.resolve() and p.resolve() not in linked)
     return broken, unindexed
+
+
+PATH_IN_NOTE = re.compile(r"`(~/[^`\s]+|/[^`\s]+)`")
+
+
+def dead_paths(index: Path) -> list[str]:
+    """`file: path` for each home-folder path in backticks, in the index or a note beside it, that
+    does not exist here. A placeholder (`...`, `…`, `<x>`, `*`, `$VAR`, `{x}`) is not a path."""
+    home = str(Path.home())
+    out = []
+    for note in sorted(index.parent.rglob("*.md")):
+        try:
+            text = note.read_text("utf-8", errors="replace")
+        except OSError:
+            continue
+        for raw in PATH_IN_NOTE.findall(text):
+            if "..." in raw or any(c in raw for c in "…<>*${}"):
+                continue
+            path = raw.rstrip(".,;:")
+            if not (path.startswith("~/") or path.startswith(home + "/")):
+                continue
+            if not Path(path).expanduser().exists():
+                out.append(f"{note.relative_to(index.parent)}: {path}")
+    return list(dict.fromkeys(out))
 
 
 def _corpus_config() -> dict:
@@ -143,6 +171,9 @@ def main(argv: list[str]) -> int:
     print("\n".join(f"  ❌ {b}" for b in broken) or "  (none)")
     print(f"\nFiles with no line in the index ({len(unindexed)}):")
     print("\n".join(f"  ⚠️ {u}" for u in unindexed) or "  (none)")
+    dead = dead_paths(index)
+    print(f"\nPaths named in the notes that do not exist on this machine ({len(dead)}):")
+    print("\n".join(f"  ❓ {d}" for d in dead) or "  (none)")
     print(f"\nFiles changed after their line ({len(after)}) -- read the line again:")
     print("\n".join(f"  🔁 {a}" for a in after) or "  (none)")
     if fresh:
@@ -152,7 +183,7 @@ def main(argv: list[str]) -> int:
     if accept:
         print("\nThe lines whose files had changed are accepted as re-read.")
     print("\nNothing in the index was changed. Fix it by hand, or ask the agent to propose the lines.")
-    return 1 if broken or unindexed or after else 0
+    return 1 if broken or unindexed or after or dead else 0
 
 
 if __name__ == "__main__":

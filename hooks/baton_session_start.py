@@ -89,7 +89,7 @@ def not_tasks(root: Path) -> list[str]:
     ZA-OPRAVYANE row 31 (2026-10-21): one stray folder made every review PARTIAL, and nothing
     let a folder say it was not a task."""
     try:
-        lines = (root / ".batonignore").read_text("utf-8-sig").splitlines()
+        lines = (root / ".batonignore").read_text("utf-8-sig", errors="replace").splitlines()
     except OSError:
         return []
     return [ln.strip().rstrip("/") for ln in lines if ln.strip() and not ln.strip().startswith("#")]
@@ -204,7 +204,7 @@ def config() -> tuple[Path, str]:
     return _baton.config(_local_file)
 
 
-BATON_VERSION = "3.49.0"   # bumped with every release; a test holds it to CHANGELOG.md's top version
+BATON_VERSION = "3.50.0"   # bumped with every release; a test holds it to CHANGELOG.md's top version
 RELEASES = "https://api.github.com/repos/StanimirTenev/baton/releases/latest"
 
 
@@ -1649,12 +1649,14 @@ CHECKS = {
     "next": "`next` over 240 characters",
     "retired": "a retired constraint whose text is still there",
     "parent": "`parent:` cannot fold it, so it stands alone",
+    "tests": "the pinned test run disagreed with the top entry's \"tests pass\"; no entry since",
 }
 # The tag legend's short form, the fourth thing shortened (before any `next`).
 CHECKS_SHORT = {"plan": "open plan: task not done", "I/A": "unverified claims", "undated":
                 "undated claims", "code": "code moved", "skill": "skill missing/stale", "ref":
                 "`next` file older", "review": "review due", "next": "`next` too long",
-                "retired": "retired text present", "parent": "parent cannot fold it"}
+                "retired": "retired text present", "parent": "parent cannot fold it",
+                "tests": "pinned tests disagreed"}
 REMIND_ITEM = re.compile(r"^\s*(\d{4}-\d\d-\d\d|\d{1,2}\.\d{1,2}\.\d{4})\s*[:—–-]\s*(\S.*)$")
 
 
@@ -1669,6 +1671,22 @@ def reminders(fm: dict) -> list:
         day = _as_date(m.group(1)) if m else None
         out.append((day, m.group(2).strip()) if day else (None, str(item).strip()))
     return out
+
+
+def pinned_disagreed(folder: Path, text: str) -> str | None:
+    """Row 229: what the pinned test run said, when it disagreed with the entry it ran for -- failed,
+    or ran no tests -- and that entry is still the top one. A new entry is the acknowledgement."""
+    try:
+        rec = json.loads(tests_file(folder.name).read_text("utf-8"))
+    except Exception:
+        return None
+    if rec.get("state") != "done" or rec.get("verdict") not in ("failed", "no tests ran"):
+        return None
+    top = next((ln for ln in text.splitlines() if _ENTRY_HEADING.match(ln)), None)
+    if top is None or top.strip() != str(rec.get("entry", "")).strip():
+        return None
+    return (f"{tests_verdict(rec)} at {str(rec.get('finished', ''))[:16].replace('T', ' ')} -- "
+            f"`{rec.get('command', '')}`, for the entry \"{top[3:60].strip()}\"")
 
 
 def last_entry(text: str, logbook: Path) -> date | None:
@@ -1770,6 +1788,12 @@ def scan(folders: list, name: str, today: date) -> list:
             tags.append(("retired", "⚠retired"))
             stale.append(f"- {f.name} — a constraint marked as **retired** whose text "
                          f"is still there: {', '.join(alive)}")
+        disagreed = pinned_disagreed(f, text)
+        if disagreed:
+            tags.append(("tests", "⚠tests"))
+            stale.append(f"- {f.name} — the pinned test run disagreed with the top entry's "
+                         f"\"tests pass\": {disagreed}. Still the top entry: no entry has said "
+                         "what came of it")
         dl = deadline(fm)
         r.update(dl=dl, q=open_questions(f), last=last_entry(text, lb))
         if str(fm.get("awaiting") or "").strip():
@@ -2250,7 +2274,7 @@ def ignore_news(root: Path, logbook: str) -> str | None:
     import fnmatch
     def lines(path: Path) -> list:
         try:
-            raw = path.read_text("utf-8-sig").splitlines()
+            raw = path.read_text("utf-8-sig", errors="replace").splitlines()
         except OSError:
             return []
         return [ln.strip() for ln in raw if ln.strip() and not ln.strip().startswith("#")]
@@ -2408,7 +2432,7 @@ def interrupted_notice(own: dict, root: Path, name: str) -> str | None:
     if task is None:
         return None
     book = task[0] / name
-    top = stop.top_entry(book.read_text("utf-8-sig")) if book.is_file() else None
+    top = stop.top_entry(book.read_text("utf-8-sig", errors="replace")) if book.is_file() else None
     entry = f"its newest entry is \"{top[0][3:].strip()[:100]}\"" if top else f"its {name} has no entry yet"
     day = "" if when.date() == date.today() else f" on {when:%Y-%m-%d}"
     return (f"⏸ Baton: the last turn in {task[0].name} was cut off at {when:%H:%M}{day}, with no "
@@ -2888,7 +2912,7 @@ def compacted(own: dict) -> str:
     one that exits 0 without blocking has its stdout used as instructions for the compaction
     summary, and its `systemMessage` is discarded (code.claude.com/docs/en/hooks#precompact).
     Baton ships no PreCompact hook (yet). So the reminder comes right after,
-    while the summary still holds what was done. Not the board: before v3.12.0 this case got
+    while the summary and the transcript still hold what was done. Not the board: before v3.12.0 this case got
     the whole board again, with the instruction to open the next reply with it."""
     root, name = config()
     folders: list[str] = []
@@ -2899,21 +2923,35 @@ def compacted(own: dict) -> str:
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
         if root.is_dir():
-            folders = mod.unrecorded(root, name,
-                                     mod.session_started(str(own.get("transcript_path") or "")))
+            # Row 150: this session's calls, as Stop reads them -- a file another session saved
+            # in the same hour is not this session's work. The host, so a Codex rollout is read
+            # as one.
+            transcript = str(own.get("transcript_path") or "")
+            mod.HOST = _baton.host(own, os.environ) if _baton else mod.HOST
+            folders = mod.unrecorded(root, name, mod.session_started(transcript), transcript)
             lost = mod.lost_note(mod.LOST, mod.FORGOT) if mod.LOST or mod.FORGOT else ""
     except Exception:
         folders = []
     # Row 184 (18.11): Claude Code can prepare a compaction early and apply it later, so the
     # newest messages may follow the summary word for word, unseen by it. The text said what came
     # before "now exists only in the summary", and the entry was written from the older part.
-    text = ("Baton: the conversation was just compacted. The older part of it now exists only "
-            "in the summary above, and the next compaction will thin it further. Any messages "
-            "after the summary are newer than it, and the summary has not seen them. "
-            f"Before going on, write the {name} entry for every task worked on in this session "
+    # Row 154 (16.11): the lines before the compaction stay in the transcript file (checked 02.12
+    # on a compacted session), so the entry need not rest on the summary alone.
+    # Seen in Claude Code's transcripts only: under another host, nothing is said about it.
+    transcript = str(own.get("transcript_path") or "")
+    host = _baton.host(own, os.environ) if _baton else "unknown"
+    source = (f" The whole conversation, the older part included, is still on disk in this "
+              f"session's transcript, {transcript} (JSONL, one message per line): search it for "
+              "what the summary leaves out."
+              if transcript and host in ("claude", "unknown") and Path(transcript).is_file() else "")
+    text = ("Baton: the conversation was just compacted. In your context the older part of it is "
+            "now the summary above, and the next compaction will thin it further. Any messages "
+            "after the summary are newer than it, and the summary has not seen them." + source
+            + f" Before going on, write the {name} entry for every task worked on in this session "
             "that its logbook does not yet record -- what was asked, what was done, the result, "
-            "what is still open -- from the summary and from the messages after it, while both "
-            "are still here. Decisions and conversations count, not only files. Then continue "
+            "what is still open -- from the summary and the messages after it" + (
+                " and the transcript" if source else "") + ". "
+            "Decisions and conversations count, not only files. Then continue "
             "with the human's work; do not show the board again.")
     if folders:
         text += ("\n\nTask folders holding this session's work, newer than their "

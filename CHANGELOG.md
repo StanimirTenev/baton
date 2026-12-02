@@ -2,6 +2,84 @@
 
 What changed in each version of [Baton](README.md), newest first. The notes of a version are also its GitHub release notes.
 
+**v3.50.0** — a demo with no key, every check in one command, and the hooks that crashed or guessed now say so or read
+
+- **`tools/baton_demo.py`: Baton in a few seconds.** It runs the real hooks on a made-up task in
+  a throwaway folder, the way Claude Code runs them: the board at session start, a turn handed
+  back for a file saved without an entry, and lesson L1 on an entry whose hour was typed two
+  hours off the clock. No key, no model, no session; the agent's part (the transcript and the
+  files) is scripted. Its own HOME and every state file of the hooks live in the folder, which is
+  deleted at the end (`--keep` leaves it). Row 232.
+- **`tools/baton_lint.py`: every check in one command.** The board's checks in full (the same
+  `scan`, no second reader of the header), the task folders whose name is not in the memory index
+  when `review_index` is set, and the tasks on the human's move whose last entry is older than
+  `--days` (14). The last is the age of the last entry, not how long the task has waited: Baton
+  keeps no history of `turn`. It writes nothing. Rows 235, 236.
+- **A pinned test run that disagreed is on the board.** Row 229 (a question in X, 01.12): a
+  failed run, or one that ran no tests, against an entry that says tests pass was said once and
+  kept only in `baton.tests.<folder>.json`. The task's line now carries `⚠tests` while that entry
+  is still the top one; a new entry ends it, and `--details` gives the sentence.
+- **A logbook that is not valid UTF-8 no longer crashes Stop.** Row 159, reproduced on v3.49.0:
+  one cp1252 byte in an entry and Stop raised UnicodeDecodeError, so the turn went through
+  unchecked. Every hook now reads logbooks with errors replaced, as the board already did.
+- **A Stop crash is said in the same turn.** Row 217: the crash marker was read only at the next
+  session start. The turn now also gets a line for the human -- the hook crashed, this turn was
+  not checked -- with the exception's class only. Never a block.
+- **After compaction, only this session's work and its transcript.** Row 150: the reminder named
+  folders by file time, so a file another session saved in the same hour was named as this
+  one's; it now reads the session's calls, as Stop does. Row 154: the reminder said to write the
+  entry from the summary; the lines before a compaction stay in the transcript file (seen on a
+  compacted session: 970 lines before the marker), so it now names that file as where the older
+  part can be read.
+- **The hand-back numbers add up.** Row 228: on this machine the turns counted handed back were
+  one more than those recorded after plus those passed. A turn that ended after its hand-back without the
+  second Stop (interrupted by the human, or by an API error) had its mark replaced by the next
+  turn's hand-back, uncounted. Reproduced in a test; the next Stop now counts it as
+  `unresolved`, and `/baton-doctor` shows it. Not claimed: that this was the cause of that one
+  missing count -- the session states that would show it are older than the seven days kept.
+- **`/baton-doctor` sees a policy of managed hooks only.** Row 230: `allowManagedHooksOnly` in
+  managed settings blocks plugin hooks unless the plugin is force-enabled in the managed
+  `enabledPlugins` (Claude Code's hooks reference), and the doctor said ✅ from old heartbeats.
+  It now says so, as it does for `disableAllHooks`.
+- **"Where it works" says how each host was checked.** Rows 215, 219, 237: a third column --
+  live, by documentation, or not run. The IDE extensions and the desktop app's Code tab are
+  "by documentation" (Anthropic's platform support table), not a run of ours. Claude Code on the
+  web and the Agent SDK are listed as untested. Headless `claude -p` (Claude Code 2.1.333, with a
+  hook that only logs): SessionStart fires at start, on resume and after a manual `/compact`;
+  whether Baton's reminder then reaches the model, and an automatic compaction, are not checked.
+- **L4 asks for the revision.** Row 156: a "pass" from an older revision read as this one's. The
+  ask now names the revision the run was on (`git rev-parse --short HEAD`). Asked, not checked:
+  an entry that lists the claim without it is not handed back again.
+- **L5 carries the task's goal.** Rows 210 and 207: a reviewer given the brief and not the goal
+  passed a change that met the brief and broke the goal, and the advocate runs in the same
+  session as the text it judges. When the turn is tied to one task, the ask now carries its
+  `done_when:`, and asks the agent to run the check apart from the conversation where it can (a
+  subagent given the draft, the goal and the records). Asked, not enforced. The review tools
+  still send no `done_when`.
+- **The memory lint checks the paths inside the notes.** Row 157: a note naming a home-folder
+  path that no longer exists passed clean; only the links were checked. Paths under `~/` or the
+  home folder, in backticks, are now checked; a server's path or a placeholder is not named.
+- **Under Gemini: the transcript is read, the idle hook is gone.** Row 174: Stop counted every
+  file saved since the session began as the session's own; it now reads the chat file's tool
+  calls (`write_file`, `replace`, `run_shell_command`), in the shape the live runs of 17.11 left,
+  checked on two of those files and a fixture, not in a new live session. Row 173: the BeforeTool
+  hook ran on every write and shell call and could say nothing (no advisory channel); it is no
+  longer registered. L1 under Gemini is still silent.
+- **An optional "Decided with the human" section in the entry.** Row 234: the question and the
+  human's answer, one per line, left out when there is none. In the rules every session gets,
+  the logbook template and the docs; no hook reads it.
+- **The repository's AGENTS.md reaches Claude Code.** Row 231: with a CLAUDE.md in a folder
+  above (a home folder's, say), Claude Code reads the CLAUDE files and not AGENTS.md. A one-line
+  `CLAUDE.md` imports it; checked with `claude -p` from the repository, before ("NOT LOADED")
+  and after (its first rule quoted). It is for work on Baton's own code; the rules users get
+  still come from `templates/CLAUDE.md`.
+- **Limits said where they were not.** docs/how-it-works.md now says that no hook compares
+  `asked:` with the change or warns when an action goes against it (rows 206, 209), that only the
+  agent writes `awaiting:` (row 208), and that a test which returns early or swallows its error
+  is "passed" to L4 too (row 218).
+- **Not claimed:** no run on Windows; the hand-back counts are not corrected backwards; none of
+  this was tried in a live Codex or Gemini session.
+
 **v3.49.0** — show the screen: a recording, or a video you have, becomes zapis.md in the task folder; every tool speaks UTF-8 on a Windows console
 
 - **`tools/baton_record.py`** (`import <video>`, `start`, `status`, `stop`) and the skill

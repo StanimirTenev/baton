@@ -163,3 +163,53 @@ def test_after_compaction_the_messages_after_the_summary_count_too(tmp_path):
                      )["hookSpecificOutput"]["additionalContext"]
     assert "What happened before this point now exists only" not in ctx
     assert "after the summary" in ctx and "newer than" in ctx, ctx
+
+
+def test_after_compaction_a_parallel_sessions_work_is_not_named(tmp_path):
+    """ZA-OPRAVYANE row 150 (Martin Yarnold, 14.11; confirmed 02.12): `compacted()` took the folders
+    by file time since the session began and never read the session's calls, so a file another
+    session saved in that hour was named as this one's. Stop already read the calls; now the
+    reminder after compaction reads them the same way."""
+    root, transcript = _setup(tmp_path)
+    mine = root / "billing" / "invoice.md"
+    other = root / "parallel"
+    other.mkdir()
+    (other / "LOGBOOK.md").write_text("## 2026-01-01 10:00 — a\n", "utf-8")
+    then = time.time() - 7200
+    os.utime(other / "LOGBOOK.md", (then, then))
+    theirs = other / "notes.md"
+    theirs.write_text("x", "utf-8")
+    os.utime(theirs, (time.time() - 600, time.time() - 600))   # in this session's hour
+    at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - 700))
+    with transcript.open("a", encoding="utf-8") as fh:            # this session wrote billing only
+        fh.write(json.dumps({"type": "assistant", "timestamp": at, "message": {"content": [
+            {"type": "tool_use", "id": "t1", "name": "Write",
+             "input": {"file_path": str(mine), "content": "draft"}}]}}) + "\n")
+    ctx = json.loads(_run(tmp_path, root, {"source": "compact", "session_id": "s1",
+                                           "transcript_path": str(transcript)})
+                     )["hookSpecificOutput"]["additionalContext"]
+    assert "billing" in ctx
+    assert "parallel" not in ctx, ctx
+
+
+def test_after_compaction_the_transcript_is_named_as_the_source(tmp_path):
+    """ZA-OPRAVYANE row 154 (Jake Koeneman, 16.11): the reminder said to write the entry from the
+    summary. The hook is given `transcript_path`, and the lines before the compaction stay in that
+    file (checked 02.12 on a compacted session: 970 lines before the `compact_boundary`). It is
+    named as where the older part can still be read."""
+    root, transcript = _setup(tmp_path)
+    ctx = json.loads(_run(tmp_path, root, {"source": "compact", "session_id": "s1",
+                                           "transcript_path": str(transcript)})
+                     )["hookSpecificOutput"]["additionalContext"]
+    assert str(transcript) in ctx
+    assert "exists only in the summary" not in ctx
+
+
+def test_under_another_host_the_transcript_is_not_promised(tmp_path):
+    """The older lines were seen to stay in Claude Code's transcripts only; under Codex (a payload
+    with `turn_id`) the file is not named as holding them."""
+    root, transcript = _setup(tmp_path)
+    ctx = json.loads(_run(tmp_path, root, {"source": "compact", "session_id": "s1", "turn_id": "t1",
+                                           "transcript_path": str(transcript)})
+                     )["hookSpecificOutput"]["additionalContext"]
+    assert "compacted" in ctx and str(transcript) not in ctx

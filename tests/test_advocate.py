@@ -279,3 +279,32 @@ def test_a_short_reply_over_the_threshold_is_a_draft(tmp_path):
     assert len(reply) >= bs.ADVOCATE_MIN
     t = _turn(tmp_path, _said(f"Отговорът:\n\n```\n{reply}\n```"))
     assert len(bs.outgoing(t)) == 1
+
+
+def test_the_tasks_goal_goes_with_the_ask(tmp_path):
+    """ZA-OPRAVYANE rows 210 and 207 (Debashish Ghosal, 27-28.11): a reviewer given the brief and
+    the diff but not the goal passed the v3.48.0 change that met the brief by dropping `next` from
+    every task; and the advocate runs in the same session, the same model checking its own text.
+    When the turn is tied to one task, L5's ask now carries that task's `done_when`, and asks for
+    the check to be run apart from this conversation where the agent can (a subagent given the
+    draft, the goal and the records) -- asked, not enforced."""
+    tasks = _tasks(tmp_path)
+    folder = tasks / "a"
+    reply = ("Thanks, Daniel. I saw it, and the credit reads well. Good that the integration and the "
+             "sample report stay out of it until we agree terms. Tomorrow you will have the numbers and the draft of the joint page.")
+    t = _stamp([_user("draft the reply"), _call(1, "Bash", {"command": f'ls "{folder}"'}),
+                _result(1), _said(f"Отговорът:\n\n```\n{reply}\n```")], tmp_path / "s1.jsonl")
+    out = _stop(tmp_path, tasks, t)
+    assert "lesson L5" in out["reason"]
+    assert "done_when" in out["reason"] and "shipped" in out["reason"], out["reason"]
+    assert "subagent" in out["reason"]
+
+
+def test_without_one_task_no_goal_is_named(tmp_path):
+    tasks = _tasks(tmp_path)
+    reply = ("Thanks, Daniel. I saw it, and the credit reads well. Good that the integration and the "
+             "sample report stay out of it until we agree terms. Tomorrow you will have the numbers and the draft of the joint page.")
+    t = _stamp([_user("draft the reply"), _said(f"Отговорът:\n\n```\n{reply}\n```")],
+               tmp_path / "s1.jsonl")
+    out = _stop(tmp_path, tasks, t)
+    assert "lesson L5" in out["reason"] and "done_when" not in out["reason"]

@@ -71,7 +71,7 @@ WALK_CAP = 10_000
 
 def _lines(path: Path) -> list[str]:
     try:
-        lines = path.read_text("utf-8-sig").splitlines()
+        lines = path.read_text("utf-8-sig", errors="replace").splitlines()
     except OSError:
         return []
     return [ln.strip() for ln in lines if ln.strip() and not ln.strip().startswith("#")]
@@ -329,7 +329,7 @@ def recorded_time(folder: Path, logbook: Path, bodies: dict) -> float:
     """
     mtime = logbook.stat().st_mtime
     try:
-        body = _body(logbook.read_text("utf-8-sig"))
+        body = _body(logbook.read_text("utf-8-sig", errors="replace"))
     except OSError:
         return mtime
     digest = hashlib.sha1(body.encode("utf-8")).hexdigest()
@@ -422,6 +422,9 @@ def session_calls(transcript: str | None) -> dict | None:
         return _CALLS[transcript]
     if HOST == "codex" and _baton is not None:
         _CALLS[transcript] = _baton.codex_calls(transcript)
+        return _CALLS[transcript]
+    if HOST == "gemini" and _baton is not None:      # row 174
+        _CALLS[transcript] = _baton.gemini_calls(transcript)
         return _CALLS[transcript]
     main = Path(transcript)
     files, texts, cwds, started, windows = set(), [], set(), {}, []
@@ -661,7 +664,7 @@ def _criterion(logbook: Path) -> bool:
     No header is no. Read through the shared parser: a reader of its own learned only the
     Bulgarian name and would have asked for a criterion an English header already has."""
     try:
-        fm = _parser()(logbook.read_text("utf-8-sig"))
+        fm = _parser()(logbook.read_text("utf-8-sig", errors="replace"))
     except Exception:
         return False
     return str(fm.get("done_when", "")).strip() != ""
@@ -726,7 +729,7 @@ def future_dated(root: Path, name: str, since: float | None = None) -> list[str]
     for folder in _ss().task_folders(root):
         book = folder / name
         try:
-            text = book.read_text("utf-8-sig")
+            text = book.read_text("utf-8-sig", errors="replace")
             saved = book.stat().st_mtime
         except OSError:
             continue
@@ -792,7 +795,7 @@ def hand_typed_hours(root: Path, name: str, now: datetime | None = None,
     out = []
     for folder in _ss().task_folders(root):
         try:
-            text = (folder / name).read_text("utf-8-sig")
+            text = (folder / name).read_text("utf-8-sig", errors="replace")
             saved = datetime.fromtimestamp((folder / name).stat().st_mtime)
         except OSError:
             continue
@@ -1016,7 +1019,7 @@ def _changed_tops(root: Path, name: str, since: float | None, transcript: str | 
         book = folder / name
         try:
             saved = book.stat().st_mtime
-            text = book.read_text("utf-8-sig")
+            text = book.read_text("utf-8-sig", errors="replace")
         except OSError:
             continue
         if saved < since:
@@ -1784,7 +1787,7 @@ def _fixed(lesson: str, book: Path, heading: str | None = None) -> bool | None:
     one when it is not there? None: the logbook cannot be read. Only the newest was read, so a
     claim fixed in the session's second entry was counted not fixed (row 71, after row 59)."""
     try:
-        text = book.read_text("utf-8-sig")
+        text = book.read_text("utf-8-sig", errors="replace")
         saved = datetime.fromtimestamp(book.stat().st_mtime)
     except OSError:
         return None
@@ -2238,6 +2241,14 @@ def main() -> int:
     stale = unrecorded(root, name, since, transcript)
     session = str(payload.get("session_id") or "")
     asked = _already_asked(session)
+    # Row 228: a hand-back still pending at a turn's first Stop belongs to a turn that ended without
+    # its second Stop -- interrupted by the human, or by an API error. Counted, so the numbers add
+    # up (handed back = recorded after + passed + unresolved), and cleared.
+    left = {a for a in asked if a.startswith("blocked:")}
+    if left:
+        _count(unresolved=len(left))
+        asked -= left | {HANDED_BACK_AGAIN}
+        _remember(session, asked)
     ended = {a for a in asked if any(a.startswith(f"passed:{f}:") for f in TOPPED)}
     if ended:                     # a new entry in the folder: what was let through is over (row 141)
         asked -= ended
@@ -2458,8 +2469,10 @@ def main() -> int:
             f"Baton, lesson L4 -- the newest entry in these {name} files says tests pass:\n"
             f"{listed}\n\n"
             "List it in a short section at the top of the entry, before the others: `### Claims to "
-            "verify` (or `### За проверка`), one line with the command that showed it and the "
-            "result line it printed -- the human reads that section, not the prose. If the claim "
+            "verify` (or `### За проверка`), one line with the command that showed it, the "
+            "result line it printed and the revision it ran on (`git rev-parse --short HEAD`, or "
+            "\"no repository\") -- a pass on an older revision is not this one's. The human "
+            "reads that section, not the prose. If the claim "
             "later proves wrong, the new entry's section says `refuted: <the claim>`; only that is "
             "counted as caught. If it is not a claim here, say so in one line. "
             + (f"For {', '.join(sorted(running))}, the test command a human pinned runs after "
@@ -2469,6 +2482,19 @@ def main() -> int:
     if drafts:
         rec = _ss().lessons_load().get("L5", {})
         listed = "\n".join(f"  - {what}: \"{' '.join(text.split())[:70]}...\"" for _k, what, text in drafts)
+        # Rows 210 and 207: the goal goes with the ask -- a reviewer with the brief and not the goal
+        # passed a change that met the brief and broke the goal -- and the check is asked to run
+        # apart from this conversation, where the agent can. Only for a turn tied to one task.
+        goal = ""
+        try:
+            task = turn_task(root, transcript)
+            fm = _parser()((task[0] / name).read_text("utf-8-sig", errors="replace")) if task else {}
+            done = " ".join(str(fm.get("done_when") or "").split())
+            if done:
+                goal = (f"The task's goal (`done_when:` of {task[0].name}): \"{done[:300]}\" -- judge "
+                        "the text against it too, not only against what was asked this turn. ")
+        except Exception:
+            goal = ""
         parts.append(
             f"Baton, lesson L5 (devil's advocate) -- text is going out from this turn:\n{listed}\n\n"
             "Which sentence in it states a fact about us or our state? For each: what would refute "
@@ -2476,7 +2502,10 @@ def main() -> int:
             f"ZA-OPRAVYANE, docs)? Look now, then answer in the task's {name} entry, in a section "
             "`### Devil's advocate` (or `### Адвокат`): one line per claim, and `refuted: <the "
             "claim>` (`оборено:`) where one falls -- then correct the text before it goes out. "
-            "If nothing in it is a claim about us, say so in one line. "
+            "If nothing in it is a claim about us, say so in one line. " + goal
+            + "Where you can, run this check apart from this conversation -- a subagent given the "
+            "draft, the goal and where the records are, not your reasoning -- so the text is not "
+            "judged only by what wrote it. "
             f"(Asked once per draft. Counted: caught {rec.get('caught', 0)}, nothing "
             f"{rec.get('nothing', 0)}, of {rec.get('fired', 0)} asked.)")
     if rewritten:
@@ -2537,6 +2566,13 @@ if __name__ == "__main__":
         # for /baton-doctor and the next SessionStart (row 36).
         _beat(exc)
         _ledger()             # a crash lets the turn through too: the ledger still records
+        try:      # and the human hears it now, not at the next start (row 217): the class only
+            sys.stdout.buffer.write(json.dumps({"systemMessage": (
+                f"Baton: the Stop hook crashed ({type(exc).__name__}); this turn was not checked "
+                "for unrecorded work. /baton-doctor shows it.")}).encode("utf-8"))
+            sys.stdout.flush()
+        except Exception:
+            pass
         sys.exit(0)
     _beat()
     sys.exit(code)
