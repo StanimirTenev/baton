@@ -97,16 +97,19 @@ answers the hand-back with no entry is handed back once more, and then let throu
 
 ## Where it works
 
-| Where | Works? |
-|---|---|
-| Claude Code in the terminal | yes |
-| Claude Code IDE extensions | yes |
-| Code tab of the Claude desktop app | yes |
-| claude.ai chat (web, desktop, mobile) | **no** -- hooks are ignored, only the skills load, nothing is enforced |
-| Cowork | loads hooks, but Baton is untested there |
-| OpenAI Codex CLI | yes, since v3.34.0 -- four of the six hooks, set up by hand: [codex/README.md](codex/README.md) |
-| Google Gemini CLI | extension; live headless session proven 17.11 (v3.38.0), interactive not yet: [gemini/README.md](gemini/README.md) |
-| Cursor, OpenCode, GitHub Copilot | **no hooks** -- only the rule, pasted by hand, nothing enforced: [agents without hooks](#agents-without-hooks) |
+| Where | Works? | How it was checked |
+|---|---|---|
+| Claude Code in the terminal | yes | live: the maintainer's own sessions, every day, on Linux |
+| Claude Code IDE extensions | yes | by documentation: Anthropic's [platform support](https://claude.com/docs/plugins/platform-support) table says hooks load there; not run by us |
+| Code tab of the Claude desktop app | yes | by documentation, the same table; not run by us |
+| Claude Code headless (`claude -p`) | the hooks fire | 02.12, Claude Code 2.1.333, with a hook that only logs: SessionStart fired at start, on resume and after a manual `/compact` (`source: "compact"`). Baton's own reminder reaching the model in this mode, and an automatic compaction: not checked |
+| Claude Code on the web (cloud sessions) | untested | not run |
+| Claude Agent SDK | untested | not run |
+| claude.ai chat (web, desktop, mobile) | **no** -- hooks are ignored, only the skills load, nothing is enforced | seen once (07.10, a desktop chat found only the skills), and the platform support table says so |
+| Cowork | loads hooks, but Baton is untested there | by documentation only |
+| OpenAI Codex CLI | yes, since v3.34.0 -- four of the six hooks, set up by hand: [codex/README.md](codex/README.md) | live with a model in `codex exec` (non-interactive); the interactive CLI not run |
+| Google Gemini CLI | extension; live headless session proven 17.11 (v3.38.0), interactive not yet: [gemini/README.md](gemini/README.md) | live with a model in `gemini -p` (headless); the interactive CLI not run |
+| Cursor, OpenCode, GitHub Copilot | **no hooks** -- only the rule, pasted by hand, nothing enforced: [agents without hooks](#agents-without-hooks) | not checked here: no setup for their hooks is shipped |
 
 **A host, not a model.** Baton works in a *host*: an agent runtime that runs hooks when a session
 starts and when a turn ends -- Claude Code, Codex CLI, Gemini CLI. The hooks read what the host
