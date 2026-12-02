@@ -649,7 +649,11 @@ Stop counts, by folder, in `baton.lessons.json`: entries the agent **wrote unask
 turns **handed back** for unrecorded work, and of those how many were **recorded after a
 hand-back** and how many **passed without one** -- Stop hands a turn back at most twice (since
 v3.29.0; once before), so an agent that ignores the note gets through, and until now that left no
-trace.
+trace. Since v3.50.0 a fourth number, **turn ended without the second Stop**: a turn interrupted
+after its hand-back (by the human, or by an API error) never reached the pass that counts it, so the
+three did not add up -- 326 handed back against 181 + 144 on this machine on 02.12 (row 228). The
+next Stop counts it, and handed back = recorded after + passed + that one, for what is counted from
+then on.
 
 And since v3.20.0, for lesson L2, how often its note was **shown** (it is said at most once every
 30 minutes, and counted every time the situation arises: `fired`), and how often a shown note was

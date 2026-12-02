@@ -222,3 +222,25 @@ def test_an_interrupted_hand_back_is_not_handed_back_in_a_later_turn(tmp_path):
     assert "  - b" in _stop(env, tr).get("reason", "")
     again = _stop(env, tr, active=True)
     assert "  - b" in again.get("reason", "") and "  - a" not in again.get("reason", ""), again
+
+
+def test_an_interrupted_hand_back_is_counted_so_the_numbers_add_up(tmp_path):
+    """ZA-OPRAVYANE row 228 (30.11): the live counters did not add up -- handed back 306, recorded
+    after 168 + passed 137 = 305; on 02.12 326 against 181 + 144, still one short. A turn ended
+    after its hand-back without the second Stop (the human interrupted it, or an API error ended
+    it) left its `blocked:` mark, and the next turn's own hand-back replaced it uncounted. The next
+    Stop now counts it as `unresolved`, and handed back = recorded after + passed + unresolved."""
+    env, folder, book, tr = _setup(tmp_path)
+    _work(folder)
+    assert _stop(env, tr).get("decision") == "block"       # interrupted: no second Stop
+    _work(folder)
+    assert _stop(env, tr).get("decision") == "block"       # the next turn, handed back again
+    c = _counts(env)
+    assert c.get("unresolved") == 1, c
+    _entry(book, "recorded")
+    _stop(env, tr, active=True)
+    c = _counts(env)
+    assert c["handed_back"] == (c.get("recorded_after", 0) + c.get("passed", 0)
+                                + c.get("unresolved", 0)), c
+    doctor = subprocess.run([sys.executable, str(DOCTOR)], capture_output=True, text=True, env=env)
+    assert "ended without the second Stop: 1" in doctor.stdout, doctor.stdout

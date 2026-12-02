@@ -2238,6 +2238,14 @@ def main() -> int:
     stale = unrecorded(root, name, since, transcript)
     session = str(payload.get("session_id") or "")
     asked = _already_asked(session)
+    # Row 228: a hand-back still pending at a turn's first Stop belongs to a turn that ended without
+    # its second Stop -- interrupted by the human, or by an API error. Counted, so the numbers add
+    # up (handed back = recorded after + passed + unresolved), and cleared.
+    left = {a for a in asked if a.startswith("blocked:")}
+    if left:
+        _count(unresolved=len(left))
+        asked -= left | {HANDED_BACK_AGAIN}
+        _remember(session, asked)
     ended = {a for a in asked if any(a.startswith(f"passed:{f}:") for f in TOPPED)}
     if ended:                     # a new entry in the folder: what was let through is over (row 141)
         asked -= ended

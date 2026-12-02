@@ -193,8 +193,10 @@ def handback(where: Path) -> str | None:
     return (f"Logbook entries since {rec.get('since', '?')}: written unasked: "
             f"{rec.get('unasked', 0)}; handed back: {rec.get('handed_back', 0)} -- recorded after "
             f"a hand-back: {rec.get('recorded_after', 0)}, passed without one: "
-            f"{rec.get('passed', 0)}.\n   (Counted by folder, not by turn. Stop hands a turn back at "
-            "most twice (since v3.29.0); \"passed\" is a folder still without an entry after that.)")
+            f"{rec.get('passed', 0)}, turn ended without the second Stop: {rec.get('unresolved', 0)}."
+            "\n   (Counted by folder, not by turn. Stop hands a turn back at "
+            "most twice (since v3.29.0); \"passed\" is a folder still without an entry after that. "
+            "The last is a turn interrupted after its hand-back, counted since v3.50.0.)")
 
 
 def lesson_l2(where: Path) -> str | None:
