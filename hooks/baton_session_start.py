@@ -205,7 +205,7 @@ def config() -> tuple[Path, str]:
     return _baton.config(_local_file)
 
 
-BATON_VERSION = "3.51.0"   # bumped with every release; a test holds it to CHANGELOG.md's top version
+BATON_VERSION = "3.51.1"   # bumped with every release; a test holds it to CHANGELOG.md's top version
 RELEASES = "https://api.github.com/repos/StanimirTenev/baton/releases/latest"
 
 
@@ -2656,6 +2656,11 @@ def owner_only(key: Path) -> None:
     if not user:
         return
     try:
+        # /reset first: a key repaired later (stenly, 06.12: keys made before 3.51) may carry
+        # explicit grants to others, which /inheritance:r keeps. Reset leaves only inherited
+        # entries, and those /inheritance:r then removes.
+        subprocess.run(["icacls", str(key), "/reset"],
+                       timeout=10, capture_output=True, stdin=subprocess.DEVNULL)
         subprocess.run(["icacls", str(key), "/inheritance:r", "/grant:r", f"{user}:F"],
                        timeout=10, capture_output=True, stdin=subprocess.DEVNULL)
     except Exception:

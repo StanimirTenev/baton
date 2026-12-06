@@ -88,6 +88,7 @@ or that it crashed.
 
 ## News
 
+- **2026-12-06, v3.51.1** -- on Windows a key made before 3.51 is repaired when it signs (owner-only with `icacls`), and tried again.
 - **2026-12-06, v3.51.0** -- a moved `done_when` is said with the old beside the new, a file newer than the last entry is named on the task's line (`⚠newer`), an edited entry shows what it said, a PreCompact hook tells the summary what to keep, shared tasks fixed on Windows.
 - **2026-12-02, v3.50.0** -- a demo with no key (`tools/baton_demo.py`), every check in one command (`tools/baton_lint.py`), a failed pinned test run on the board (`⚠tests`), "Where it works" says how each host was checked.
 - **2026-11-29, v3.49.0** -- show the screen: a recording or a video you have becomes `zapis.md` in the task folder (`tools/baton_record.py`); every tool speaks UTF-8 on a Windows cp1252 console (issue #3); card headings as sentences.
@@ -511,7 +512,7 @@ there and asks nothing of Claude's memory or of any service.
 | where | what |
 |---|---|
 | your task root | the root itself, if it is missing, at the first session |
-| `~/.claude/baton/identity/baton_ed25519` (+ `.pub`) | since v3.42.0: this install's own key, made once by `ssh-keygen` (Ed25519, no passphrase, readable only by you; on Windows, since v3.51.0, made owner-only with `icacls /inheritance:r` before it is moved in, because a key made by Git's ssh-keygen kept the folder's inherited access and Windows' ssh-keygen then refused to sign with it). Its short fingerprint, `BTN-XXXX-XXXX-XXXX`, is the ID shown above the board at every start and `/clear` -- the number you give to people you trust, for tasks shared between them. Nothing is sent anywhere. Delete the folder and a new ID is made; `BATON_IDENTITY` points it elsewhere |
+| `~/.claude/baton/identity/baton_ed25519` (+ `.pub`) | since v3.42.0: this install's own key, made once by `ssh-keygen` (Ed25519, no passphrase, readable only by you; on Windows, since v3.51.0, made owner-only with `icacls /inheritance:r` before it is moved in, because a key made by Git's ssh-keygen kept the folder's inherited access and Windows' ssh-keygen then refused to sign with it; since v3.51.1 a key made before that, which ssh-keygen refuses, is made yours only when it signs, and the signing tried again). Its short fingerprint, `BTN-XXXX-XXXX-XXXX`, is the ID shown above the board at every start and `/clear` -- the number you give to people you trust, for tasks shared between them. Nothing is sent anywhere. Delete the folder and a new ID is made; `BATON_IDENTITY` points it elsewhere |
 | `~/.claude/baton/baton.page.json` (beside the identity folder) | since v3.43.0: the page server's pid, port, version and the random key of its link, readable only by you; written when it starts, removed when it stops. Beside it `baton.page.lock` for a moment while a server starts |
 | `<task root>/.shared/<name>/<logbook>` | since v3.45.0: the logbook of a shared task you started, written by `tools/baton_shared.py` and by your box when a friend writes (each entry under the same lock as `tools/baton_entry.py`) |
 | `~/.claude/baton/shared/` | since v3.45.0: `registry.json` (the shared tasks you started, and the read copies of a friend's with their entries and whether each checked), `<task>.jsonl` (the signed entries of a task you started), `registry.lock` while it is written |

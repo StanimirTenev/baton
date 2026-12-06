@@ -51,11 +51,12 @@ def test_on_windows_the_new_key_is_made_owner_only_before_it_is_moved_in(tmp_pat
     mod = _load(HOOK, "bss_acl")
     monkeypatch.setattr(mod, "WINDOWS", True)
     assert mod.own_id()
-    args = log.read_text("utf-8").split("\n")
-    key_arg = args[0]
+    calls = [c.strip("\n").split("\n") for c in log.read_text("utf-8").split("---") if c.strip()]
+    key_arg = calls[0][0]
     assert Path(key_arg).name == "baton_ed25519" and Path(key_arg).parent != ident, \
         "icacls ran on the key where it was made, before it was moved in"
-    assert args[1:4] == ["/inheritance:r", "/grant:r", "дигитал сълюшънс:F"]
+    # /reset first (explicit grants to others go), then only this user (stenly, 06.12)
+    assert calls == [[key_arg, "/reset"], [key_arg, "/inheritance:r", "/grant:r", "дигитал сълюшънс:F"]]
     assert (ident / "baton_ed25519").is_file()
 
 
@@ -73,25 +74,53 @@ def test_not_on_windows_icacls_is_not_run(tmp_path, monkeypatch):
 
 @needs_keygen
 @pytest.mark.skipif(os.name == "nt", reason="file modes are POSIX here")
-def test_a_key_others_can_read_is_said_with_its_cause_and_the_fix(tmp_path, monkeypatch):
+def test_a_key_others_can_read_is_repaired_and_signs(tmp_path, monkeypatch):
+    """stenly, 06.12: keys made before 3.51 are repaired, not only named. A key others can
+    read is made owner-only and the signing tried once more."""
+    ident = tmp_path / "identity"
+    monkeypatch.setenv("BATON_IDENTITY", str(ident))
+    page = _load(PAGE, "page_acl_fix")
+    assert page.hook().own_id()
+    key = ident / "baton_ed25519"
+    key.chmod(0o644)
+    assert page.make_invite("hello")
+    assert stat.S_IMODE(key.stat().st_mode) == 0o600
+
+
+@needs_keygen
+@pytest.mark.skipif(os.name == "nt", reason="file modes are POSIX here")
+def test_a_key_that_cannot_be_repaired_is_said_with_its_cause_and_the_fix(tmp_path, monkeypatch):
     ident = tmp_path / "identity"
     monkeypatch.setenv("BATON_IDENTITY", str(ident))
     page = _load(PAGE, "page_acl")
     assert page.hook().own_id()
     key = ident / "baton_ed25519"
     key.chmod(0o644)
+    monkeypatch.setattr(page, "_owner_only", lambda k: None)
     with pytest.raises(page.PageError) as got:
         page.make_invite("hello")
     msg = str(got.value)
     assert "permissions" in msg and str(key) in msg
     assert "chmod 600" in msg
-    key.chmod(stat.S_IRUSR | stat.S_IWUSR)
-    assert page.make_invite("hello")
+
+
+def test_on_windows_the_repair_is_the_session_starts_icacls(tmp_path, monkeypatch):
+    page = _load(PAGE, "page_acl_nt")
+    seen = []
+
+    class H:
+        @staticmethod
+        def owner_only(k):
+            seen.append(k)
+    monkeypatch.setattr(page, "hook", lambda: H)
+    monkeypatch.setattr(page.os, "name", "nt")
+    page._owner_only(tmp_path / "k")
+    assert seen == [tmp_path / "k"]
 
 
 @needs_keygen
 def test_the_cli_says_it_too(tmp_path):
-    """`--invite` as the agent runs it: exit 1 and the cause, not "did not sign"."""
+    """`--invite` as the agent runs it: a key others can read is repaired, and the invite is made."""
     if os.name == "nt":
         pytest.skip("file modes are POSIX here")
     import subprocess
@@ -103,5 +132,5 @@ def test_the_cli_says_it_too(tmp_path):
     (tmp_path / "identity" / "baton_ed25519").chmod(0o644)
     out = subprocess.run([sys.executable, str(PAGE), "--invite", "hi"], env=env, capture_output=True,
                          text=True, timeout=60)
-    assert out.returncode != 0
-    assert "permissions" in out.stderr + out.stdout and "chmod 600" in out.stderr + out.stdout
+    assert out.returncode == 0, out.stderr + out.stdout
+    assert stat.S_IMODE((tmp_path / "identity" / "baton_ed25519").stat().st_mode) == 0o600
