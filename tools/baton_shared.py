@@ -137,10 +137,17 @@ def friends() -> dict:
     return f if isinstance(f, dict) else {}
 
 
+# Row 239 (02.12.2026): on the copy path the side that accepted stays `accepted-by-me` -- nothing
+# comes back to say the reply arrived -- and could neither start nor pull a shared task. It trusted
+# the key by its own decision, so it counts here; the other side's box still checks its own list.
+TRUSTED = ("mutual", "accepted-by-me")
+
+
 def friend_key(ident: str) -> str | None:
-    """The public key of a friend both sides accepted, from friends.json; None for anyone else."""
+    """The public key of a friend, from friends.json: one both sides accepted, or whose invitation
+    this side accepted (row 239). None for anyone else."""
     f = friends().get(ident)
-    if isinstance(f, dict) and f.get("status") == "mutual" and page().PUB_RE.fullmatch(str(f.get("pub", ""))):
+    if isinstance(f, dict) and f.get("status") in TRUSTED and page().PUB_RE.fullmatch(str(f.get("pub", ""))):
         return f["pub"]
     return None
 
@@ -153,9 +160,9 @@ def nick(ident: str) -> str:
 
 
 def resolve_friend(who: str) -> str:
-    """A friend both sides accepted, by ID or by the nickname given them here."""
+    """A friend (friend_key's sense), by ID or by the nickname given them here."""
     who = page().clean(who or "")
-    mutual = {k: v for k, v in friends().items() if isinstance(v, dict) and v.get("status") == "mutual"}
+    mutual = {k: v for k, v in friends().items() if isinstance(v, dict) and v.get("status") in TRUSTED}
     if who.upper() in mutual:
         return who.upper()
     hits = [k for k, v in mutual.items() if page().clean(v.get("nick", "")).lower() == who.lower() and who]
@@ -163,7 +170,7 @@ def resolve_friend(who: str) -> str:
         return hits[0]
     if hits:
         raise SharedError(f"more than one friend is called {who!r}: name them by Baton ID")
-    raise SharedError(f"no friend {who!r} here that both sides accepted (see the Baton page)")
+    raise SharedError(f"no friend {who!r} here (see the Baton page)")
 
 
 # -- entries --------------------------------------------------------------------------------
@@ -494,7 +501,7 @@ REASONS = {     # the box's word for a refusal, said here in this Baton's own wo
     "gap": "an entry of yours is missing on the owner's side",
     "stale": "another entry came first",
     "member": "the owner's Baton says you are not a member of that task",
-    "friend": "the owner's Baton does not have you as a friend (both sides accepted)",
+    "friend": "the owner's Baton does not have you as a friend (has it taken your reply code?)",
     "signature": "the owner's Baton could not verify your signature",
     "task": "the owner's Baton has no such shared task",
     "turn": "the turn can go only to a member",
@@ -668,20 +675,30 @@ def pull_from(owner: str, host: str, port: int) -> dict:
 
 
 def pull(who: str = "", at: str = "") -> list:
-    """Pull from one friend (`who`) or from every friend both sides accepted whose box answers."""
+    """Pull from one friend (`who`) or from every friend whose box answers."""
     owners = [resolve_friend(who)] if who else sorted(
-        k for k, v in friends().items() if isinstance(v, dict) and v.get("status") == "mutual")
+        k for k, v in friends().items() if isinstance(v, dict) and v.get("status") in TRUSTED)
     out = []
     for owner in owners:
         for host, port in _places(owner, at):
             try:
                 out.append((owner, pull_from(owner, host, port)))
+                _confirmed(owner)
                 break
             except Unreachable:
                 continue
         else:
             out.append((owner, None))
     return out
+
+
+def _confirmed(owner: str) -> None:
+    """Their box served a pull, which it does only for a friend it has: they took the reply, so
+    `accepted-by-me` becomes `mutual` (row 239)."""
+    with page().Store() as s:
+        f = s["friends"].get(owner)
+        if isinstance(f, dict) and f.get("status") == "accepted-by-me":
+            f["status"] = "mutual"
 
 
 # -- both sides -----------------------------------------------------------------------------

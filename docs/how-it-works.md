@@ -1051,8 +1051,15 @@ base64 characters count. How to use it and what it exposes: [the README](../READ
 page's **Shared tasks** card. `create` makes `<task root>/.shared/<slug>/<logbook>` (the root and the
 logbook name from `baton.page.conf.json`, which SessionStart writes, unless `BATON_HOME` is set), a
 random 128-bit task ID, and a row in `shared/registry.json` beside the identity folder: the title, the
-friend (who must be `mutual` in `friends.json`), and the paths of the logbook and of `<task>.jsonl`. The
+friend (who must be `mutual` or, since v3.51.0, `accepted-by-me` in `friends.json`: see below), and the paths of the logbook and of `<task>.jsonl`. The
 dotted folder keeps every hook's scan (`task_folders()`, `touched()`, Stop) off it.
+
+`accepted-by-me` counts as a friend for shared tasks since v3.51.0 (row 239, 02.12.2026): on the copy
+path the side that accepted never learns that its reply arrived, so it stayed `accepted-by-me` and
+could neither start nor pull a shared task. It trusted the key by its own decision, so `create`,
+`pull`, `write` and its own box accept it; the other side's box still checks its own list. When
+that friend's box serves a pull -- which it does only for a friend it has -- the status becomes
+`mutual`.
 
 An entry is `{"m": <canonical JSON>, "s": <ssh-keygen -Y sign -n baton-shared over m>}`; `m` is
 `json.dumps(sort_keys, compact separators, ensure_ascii)` of exactly `v, kind "shared-entry", task,
@@ -1068,12 +1075,12 @@ per author, 128 KiB a request):
 - `POST /box/v1/shared/pull {id, pub, time, nonce, sig, since}`: `sig` over
   `baton-shared-pull\n<id>\n<box's own ID>\n<time>\n<nonce>\n`, in the `baton-shared` namespace;
   the time within 300 s, each nonce once; `pub` must be the key `friends.json` holds for `id` as a
-  mutual friend. The answer: for every task in the registry whose member is `id`, its entries from
+  friend (`mutual` or `accepted-by-me`). The answer: for every task in the registry whose member is `id`, its entries from
   `since[task]` on (at most 512 KiB, `more` when cut). Tasks are found in the registry by ID; no path
   is ever built from the request.
 - `POST /box/v1/shared/write {entry}`: refused, each with its own word in `why`, when it is not an
   entry (`shape`), names no task started here (`task`), its author is not the task's member
-  (`member`) or no longer a mutual friend (`friend`), hands the turn to a non-member (`turn`), its
+  (`member`) or no longer a friend (`friend`), hands the turn to a non-member (`turn`), its
   signature does not verify against the key in `friends.json` (`signature`), its `seq` was used
   (`replayed`) or skips one (`gap`), or its `prev` is not the hash of the task's last entry (`stale`).
   The signature is checked before the task's lock (`baton_entry._lock` on `<task>.jsonl`); under it the

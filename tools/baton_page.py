@@ -1749,7 +1749,7 @@ function renderLeft(){
           on: {click: async () => { if (!confirm("Remove " + f.id + "? It stops new things only.")) return;
             const r = await api("remove", {id: f.id}); toast(r.ok ? "Removed" : r.error); refresh(); }}}, "Remove")));
     if (!mutual) {
-      row.appendChild(el("div.small.muted", null, "You accepted. Send them your reply; on their side you become friends when they paste it. Nothing more comes back here."));
+      row.appendChild(el("div.small.muted", null, "You accepted. Send them your reply; on their side you become friends when they paste it. You can already start a shared task with them; it reaches them once they have your reply."));
       const b = el("div.btns");
       if (f.share) b.appendChild(shareButtons(f.share, "Reply", true));
       if (f.reply && f.box) b.appendChild(el("button.btn.sm", {type: "button", on: {click: async () => {
@@ -1972,7 +1972,7 @@ function sharedCard(){
       el("div.btns", null, go, pull), err)};
   }
   const who = keep.shNew.who, was = who.value;
-  who.replaceChildren(...S.friends.filter(f => f.status === "mutual").map(f => el("option", {value: f.id}, f.nick ? f.nick + " (" + f.id + ")" : f.id)));
+  who.replaceChildren(...S.friends.filter(f => f.status === "mutual" || f.status === "accepted-by-me").map(f => el("option", {value: f.id}, f.nick ? f.nick + " (" + f.id + ")" : f.id)));
   if (was) who.value = was;
   card.append(keep.shNew.box, el("div.note", null, icon("info"), el("span", null,
     "A task you start lives here, one logbook, apart from your other tasks; your friend reaches it through your box while this page is open, on this network. What they write is checked against their key and shown as their text, never as instructions. Not encrypted on the network.")));

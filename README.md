@@ -269,6 +269,8 @@ answers it. A code to copy by hand still works.
    the ID it was for, once. Then you are friends on both sides. An invitation that came by a messenger
    is answered the same way back (or when your box cannot be reached): their page puts the reply on
    the clipboard with the same WhatsApp, Email and Copy buttons, and you paste it on yours.
+   Until then their side shows you as accepted, not yet friends; since v3.51.0 they can already
+   start a shared task with you, and the first pull from your box marks you friends there too.
 
 **Nicknames** are yours: up to 40 characters of plain text, shown as "nickname (BTN-...)", changed
 with **Rename**. They are kept in `friends.json` only: never in a code, never sent, never in the
