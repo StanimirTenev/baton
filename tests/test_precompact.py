@@ -78,6 +78,37 @@ def test_its_stdout_tells_the_summary_what_to_keep_and_names_the_unrecorded_fold
     assert (tmp_path / "data" / "baton.beat.baton_precompact").is_file()
 
 
+def test_a_file_saved_seconds_ago_is_named_too(tmp_path):
+    """An auto-compaction comes mid-work: the folder just written in must not wait Stop's grace."""
+    env, transcript = _setup(tmp_path)
+    work = tmp_path / "tasks" / "billing" / "invoice.md"
+    os.utime(work, None)
+    payload = {"session_id": "s1", "transcript_path": str(transcript), "trigger": "auto"}
+    said = _run(env, json.dumps(payload).encode()).stdout.decode("utf-8")
+    assert "billing (newest: invoice.md)" in said, said
+
+
+def test_its_line_in_the_turns_file_is_not_read_as_a_turn_cut_off(tmp_path):
+    """The hook adds `PreCompact <trigger>` to baton.turns/<session>; the doctor's turn check (which
+    SessionStart's cut-off notice uses) reads only the events that open and end a turn."""
+    import importlib.util
+    from datetime import datetime, timedelta
+    spec = importlib.util.spec_from_file_location("doctor_pc", ROOT / "tools" / "baton_doctor.py")
+    doctor = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(doctor)
+    turns = tmp_path / "baton.turns"
+    turns.mkdir()
+    t = datetime.now() - timedelta(hours=2)
+    stamp = lambda m: (t + timedelta(minutes=m)).isoformat()      # noqa: E731  -- as _baton.turn writes it
+    (turns / "s1").write_text(f"{stamp(0)} UserPromptSubmit\n{stamp(1)} Stop\n{stamp(2)} PreCompact manual\n",
+                              "utf-8")
+    cut, *_ = doctor.turns(tmp_path, datetime.now())
+    assert cut == [], cut
+    (turns / "s1").write_text(f"{stamp(0)} UserPromptSubmit\n{stamp(2)} PreCompact manual\n", "utf-8")
+    cut, *_ = doctor.turns(tmp_path, datetime.now())
+    assert [c[0] for c in cut] == ["s1"], "the control: a turn with no Stop is still seen"
+
+
 def test_it_never_blocks_whatever_it_is_given(tmp_path):
     env, _ = _setup(tmp_path)
     for payload in (b"", b"not json", b"[]", b"null", json.dumps({"trigger": "manual"}).encode()):

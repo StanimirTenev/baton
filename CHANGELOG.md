@@ -20,7 +20,7 @@ What changed in each version of [Baton](README.md), newest first. The notes of a
   v3.50.0.
 - **An older entry edited is said with what it said before.** Row 252: Stop kept a hash of each
   entry, never its text. It now keeps a copy of the newest 30 entries of each logbook (each up to
-  4,000 characters, zlib-compressed, 0600; 660 KB on the maintainer's machine), and the notice
+  4,000 characters, zlib-compressed, 0600; 660 KB on a skeleton copy of the maintainer's 75 task folders), and the notice
   shows up to 12 lines of the difference. An entry first seen before this version has no copy.
 - **Before a compaction, the summary is told what to keep.** Row 155: Baton's premise was that a
   PreCompact hook can only block; the hooks reference says its stdout becomes instructions for the

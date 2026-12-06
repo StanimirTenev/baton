@@ -70,6 +70,15 @@ def test_a_file_saved_a_second_after_the_entry_is_named_on_the_tasks_line(tmp_pa
     assert "newer" in board.split(line, 1)[1] or "newer" in board.split(line, 1)[0], "the legend says it"
 
 
+def test_details_gives_the_files_in_full(tmp_path):
+    """The legend sends the reader to `--details` for every tag: it has the sentence for ⚠newer."""
+    _scaffold(tmp_path)
+    out = subprocess.run([sys.executable, str(START), "--details"], capture_output=True,
+                         env=_env(tmp_path), timeout=60)
+    assert out.returncode == 0, out.stderr
+    assert "- invoice: acme-reply.txt" in out.stdout.decode("utf-8")
+
+
 def test_an_older_one_is_named_too(tmp_path):
     _scaffold(tmp_path, age=3600)
     assert "⚠newer acme-reply.txt" in _line(_board(tmp_path))

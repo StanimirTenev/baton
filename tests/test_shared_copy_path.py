@@ -11,6 +11,7 @@ friends.json written by hand (which is what hid this).
 from __future__ import annotations
 
 import json
+import shutil
 import socket
 import subprocess
 import sys
@@ -19,7 +20,8 @@ import pytest
 
 from test_shared import PAGE, Install, _free, _id, _task, _wait_box
 
-pytestmark = [pytest.mark.page]
+pytestmark = [pytest.mark.page,
+              pytest.mark.skipif(not shutil.which("ssh-keygen"), reason="ssh-keygen is not here")]
 
 
 def _page(inst, *args, stdin=None):

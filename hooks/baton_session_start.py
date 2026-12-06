@@ -1933,6 +1933,12 @@ def details_text(recs: list, drift: list, unlogged: list, today: date) -> str:
             + "\n".join(f"- {u}" for u in unlogged)
             + "\n(Write the entry it is missing. A .batonignore line is for a file that changes on "
               "its own, and is the human's to add.)")
+    if AHEAD:
+        # ⚠newer (row 261): every file newer than the last entry, with no grace -- read by
+        # unlogged_work above, as the board reads it.
+        blocks.append(
+            "⚠newer — files newer than the task's last entry; read them before trusting `next`:\n"
+            + "\n".join(f"- {k}: {', '.join(v)}" for k, v in sorted(AHEAD.items())))
     every = [(d, t, r["name"]) for r in recs for d, t in r["remind"]]
     if every:
         blocks.append("⏰ Every reminder (`remind:`):\n" + "\n".join(

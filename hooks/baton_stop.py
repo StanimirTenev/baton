@@ -359,7 +359,7 @@ REWRITTEN: list = []      # folders whose older entries changed during this run
 # edited was said to have changed, not what it had said. A copy of each entry's text is kept from
 # the first time Stop sees it -- the newest TEXTS_KEPT of a logbook, each cut to TEXT_MAX -- in
 # `<memory>.texts.z` (zlib-compressed JSON, 0600, written only when it changed), and the notice
-# shows the difference. On the maintainer's 75 task folders: 2.2 MB as JSON.
+# shows the difference. On a skeleton copy of the maintainer's 75 task folders: 2.2 MB as JSON.
 TEXTS_KEPT = 30
 TEXT_MAX = 4000
 DIFF_LINES = 12

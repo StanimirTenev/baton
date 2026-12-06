@@ -799,7 +799,7 @@ Two Stop checks came from that evening, both mechanical:
   is remembered, not reported). Since v3.51.0 (row 252) Stop also keeps a copy of each entry's
   text from the first time it sees it -- the newest 30 entries of a logbook, each cut to 4,000
   characters -- in `<memory>.texts.z` beside its memory of the logbooks (zlib-compressed JSON,
-  0600, written only when it changed; 660 KB measured on the maintainer's 75 task folders), and
+  0600, written only when it changed; 660 KB measured on a skeleton copy of the maintainer's 75 task folders), and
   the notice shows what the edit changed: up to 12 lines of `-` before and `+` now. An entry
   older than the newest 30, or first seen before v3.51.0, has no copy, and the notice says so.
   `--details` reads the copies and writes nothing.

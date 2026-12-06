@@ -37,6 +37,9 @@ def unrecorded(payload: dict) -> tuple:
     stop = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(stop)
     stop._save_bodies = lambda *a, **k: None          # a look: Stop's memory is not written
+    # No grace: a compaction comes in the middle of the work, and the folder being worked on is the
+    # one with files saved seconds ago (row 261 was the same grace hiding the newest file).
+    stop.GRACE_SECONDS = 0
     root, name = stop.config()
     if not root.is_dir():
         return [], name
@@ -44,7 +47,10 @@ def unrecorded(payload: dict) -> tuple:
     if not transcript:
         return [], name                                 # no session to read: no folder is named
     stop.HOST = _baton.host(payload) if _baton is not None else stop.HOST
-    return stop.unrecorded(root, name, stop.session_started(transcript), transcript or None), name
+    since = stop.session_started(transcript)
+    if since is None:
+        return [], name                                 # no start known: older debt is not this session's
+    return stop.unrecorded(root, name, since, transcript), name
 
 
 def instructions(folders: list, logbook: str) -> str:
