@@ -2,6 +2,19 @@
 
 What changed in each version of [Baton](README.md), newest first. The notes of a version are also its GitHub release notes.
 
+**v3.51.1** — a Windows key made before 3.51 is repaired when it signs
+
+- **A key others can read is repaired, not only named.** Row 238, decided with the human on
+  06.12: v3.51.0 made new keys owner-only on Windows and, when ssh-keygen refused an older key,
+  named the `icacls` command that fixes it. Now signing does that itself once and tries again:
+  `icacls /reset`, then `/inheritance:r /grant:r <you>:F` on Windows, `chmod 600` elsewhere. The
+  reset comes first because a key may also carry explicit grants to others, which
+  `/inheritance:r` keeps. Checked on the Windows machine: a key with inherited access plus read
+  for Users was refused by v3.51.0 and signed by this version (its ACL went from 5 entries to 2).
+  If the repair cannot make it so, the message is the one from v3.51.0, with the command.
+- **Accepted by copied codes counts as a friend** (row 239, in v3.51.0) is kept as it is, decided
+  with the human the same day.
+
 **v3.51.0** — the goal that moved and the file newer than the entry are said, an edited entry shows what it said, and a hook before compaction
 
 - **A moved `done_when` is said.** Rows 244, 247, 253: in a sandbox with v3.50.0 the agent changed

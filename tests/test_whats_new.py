@@ -41,13 +41,8 @@ def _run(tmp_path, state=None):
 def test_after_an_update_the_agent_is_told_what_is_new(tmp_path):
     ctx = _run(tmp_path, {"seen_version": "3.11.0"})
     assert f"updated from v3.11.0 to v{NOW}" in ctx
-    assert "A moved `done_when` is said." in ctx   # a lead
-    for lead in ("A file newer than the last entry is named on the task's line.",
-                 "An older entry edited is said with what it said before.",
-                 "Before a compaction, the summary is told what to keep.",
-                 "Shared tasks on Windows: the key, the copy path and PowerShell.",
-                 "A Baton section without its end marker is said.",
-                 "README: Antigravity CLI, and AGENTS.md."):
+    assert "A key others can read is repaired, not only named." in ctx   # a lead
+    for lead in ("Accepted by copied codes counts as a friend",):
         assert lead in ctx, lead                    # each lead whole: a bold cut by a line break is lost
     assert f"releases/tag/v{NOW}" in ctx
     assert "once" in ctx
@@ -71,7 +66,7 @@ def test_a_fresh_install_is_not_told_it_was_updated(tmp_path):
 
 def test_the_notes_come_from_the_changelog_section_of_this_version():
     leads = hook.release_leads(NOW)
-    assert leads and leads[0] == "A moved `done_when` is said."
+    assert leads and leads[0] == "A key others can read is repaired, not only named."
     assert all(len(x) < 200 for x in leads)
     assert hook.release_leads("0.0.1") == []
 

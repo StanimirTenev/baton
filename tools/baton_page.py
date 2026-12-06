@@ -242,6 +242,33 @@ def sign(message: bytes, namespace: str = NAMESPACE) -> str:
     first (ssh-keygen asks before overwriting one and, with no input, keeps the old one and
     exits 0); its input is closed; its output goes to a file, never a pipe (Windows)."""
     _, _, key = my_key()
+    try:
+        return _sign_once(message, namespace, key)
+    except _TooOpen:
+        _owner_only(key)              # stenly, 06.12: keys made before 3.51 are repaired, not only named
+    try:
+        return _sign_once(message, namespace, key)
+    except _TooOpen as e:
+        raise PageError(str(e))
+
+
+class _TooOpen(PageError):
+    """ssh-keygen refused the key because others can read it (row 238)."""
+
+
+def _owner_only(key: Path) -> None:
+    """Make the install's key readable by this user only: icacls on Windows (the same call the
+    session start makes for a new key), chmod 600 elsewhere. A failure leaves it as it was."""
+    try:
+        if os.name == "nt":
+            hook().owner_only(key)
+        else:
+            key.chmod(0o600)
+    except Exception:
+        pass
+
+
+def _sign_once(message: bytes, namespace: str, key: Path) -> str:
     exe = _keygen()
     with tempfile.TemporaryDirectory(prefix="baton-sign-") as work:
         msg, sig, out = Path(work) / "msg", Path(work) / "msg.sig", Path(work) / "out"
@@ -255,7 +282,8 @@ def sign(message: bytes, namespace: str = NAMESPACE) -> str:
             except (OSError, subprocess.TimeoutExpired):
                 raise PageError("ssh-keygen did not sign")
         if not sig.is_file():
-            raise PageError(_unsigned(out, key))
+            why = _unsigned(out, key)
+            raise (_TooOpen if "let others read it" in why else PageError)(why)
         return sig.read_text("ascii").replace("\r\n", "\n")
 
 
