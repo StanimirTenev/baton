@@ -120,7 +120,7 @@ def _run_full(tmp_path, claude_md, state=None):
     (tmp_path / "data").mkdir(exist_ok=True)
     env = {k: v for k, v in os.environ.items()
            if not k.startswith(("BATON_", "CLAUDE_PLUGIN", "CLAUDE_CONFIG_DIR"))}
-    env.update(HOME=str(home), BATON_HOME=str(tasks), BATON_LOGBOOK="LOGBOOK.md",
+    env.update(HOME=str(home), USERPROFILE=str(home), BATON_HOME=str(tasks), BATON_LOGBOOK="LOGBOOK.md",
                CLAUDE_PLUGIN_ROOT=str(ROOT), CLAUDE_PLUGIN_DATA=str(tmp_path / "data"),
                BATON_SESSION_STATE=str(state or tmp_path / "state.json"), BATON_PAGE="off",
                BATON_BOX="off")
