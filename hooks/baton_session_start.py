@@ -2572,6 +2572,26 @@ def identity_dir() -> Path:
     return Path(os.environ.get("BATON_IDENTITY") or claude_dir() / "baton" / "identity")
 
 
+WINDOWS = os.name == "nt"
+
+
+def owner_only(key: Path) -> None:
+    """Row 238 (02.12.2026): on Windows a key made by Git's ssh-keygen -- the one a hook run
+    through bash finds first on PATH -- keeps the folder's inherited ACL, and Windows' own
+    ssh-keygen then refuses it ("UNPROTECTED PRIVATE KEY FILE"), so nothing could be signed.
+    Reproduced 06.12 with v3.50.0. The fix made by hand that day, made here: inheritance off,
+    full control for this user only. A failure leaves the key as it was; signing then says why."""
+    import subprocess
+    user = os.environ.get("USERNAME")
+    if not user:
+        return
+    try:
+        subprocess.run(["icacls", str(key), "/inheritance:r", "/grant:r", f"{user}:F"],
+                       timeout=10, capture_output=True, stdin=subprocess.DEVNULL)
+    except Exception:
+        pass
+
+
 def own_id() -> str | None:
     """`BTN-XXXX-XXXX-XXXX` for this install, the key made on first use. None without ssh-keygen."""
     key = identity_dir() / "baton_ed25519"
@@ -2595,6 +2615,8 @@ def own_id() -> str | None:
             subprocess.run([exe, "-q", "-t", "ed25519", "-N", "", "-C", "baton", "-f",
                             str(work / key.name)],
                            check=True, timeout=10, capture_output=True, stdin=subprocess.DEVNULL)
+            if WINDOWS:
+                owner_only(work / key.name)
             os.rename(work, key.parent)         # fails if another session got there first
         except Exception:
             pass

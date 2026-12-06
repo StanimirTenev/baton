@@ -255,8 +255,25 @@ def sign(message: bytes, namespace: str = NAMESPACE) -> str:
             except (OSError, subprocess.TimeoutExpired):
                 raise PageError("ssh-keygen did not sign")
         if not sig.is_file():
-            raise PageError("ssh-keygen did not sign")
+            raise PageError(_unsigned(out, key))
         return sig.read_text("ascii").replace("\r\n", "\n")
+
+
+def _unsigned(out: Path, key: Path) -> str:
+    """Why ssh-keygen did not sign, from what it said. Row 238: a key others can read is refused
+    ("UNPROTECTED PRIVATE KEY FILE ... too open"), and "did not sign" alone did not say so."""
+    try:
+        said = out.read_text("utf-8", errors="replace")
+    except OSError:
+        said = ""
+    if "UNPROTECTED PRIVATE KEY" in said or "too open" in said or "bad permissions" in said:
+        fix = (f'icacls "{key}" /inheritance:r /grant:r "%USERNAME%":F' if os.name == "nt"
+               else f'chmod 600 "{key}"')
+        return (f"ssh-keygen did not sign: the permissions on this install's key {key} let others "
+                f"read it, and ssh-keygen refuses such a key. Make it yours only: {fix} -- then "
+                "try again.")
+    last = [ln.strip() for ln in said.splitlines() if ln.strip()]
+    return "ssh-keygen did not sign" + (f": {clean(last[-1])[:200]}" if last else "")
 
 
 def verify(message: bytes, signature: str, pub: str, namespace: str = NAMESPACE) -> bool:
