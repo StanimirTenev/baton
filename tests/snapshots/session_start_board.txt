@@ -9,13 +9,13 @@ Baton — the tasks in <ROOT>, by whose move it is, then priority:
 ⏳ Waiting on YOU / can continue now:
 - 1 · проба-диск 🔴 [high] ⚠plan — смени диска
 - 2 · alpha-web 🟡 [medium] ⚠I/A 1 — publish the page
-- 3 · zeta-work 🟡 [medium] — finish the draft
+- 3 · zeta-work 🟡 [medium] ⚠newer draft.md — finish the draft
 - 4 · beta-docs 🟢 [low] — approve the text
 
 ⛔ Waiting on someone OUTSIDE / blocked (for information):
 - 5 · gamma-supplier 🟡 [medium] — the part arrives  (waiting on: supplier)
 
-⚠ Tags on the task lines (tasks): ⚠plan (1) an open PLAN*.md: the task is NOT done until the plan says `state: done` or `abandoned`, with `result:`; ⚠I/A (1) unverified claims (I/A) over 30 days old: a debt, checked or dropped. The full text of each: `BATON_HOME="<ROOT>" BATON_LOGBOOK="LOGBOOK.md" CLAUDE_PLUGIN_DATA="<TMP>/data" python3 "<REPO>/hooks/baton_session_start.py" --details`
+⚠ Tags on the task lines (tasks): ⚠plan (1) an open PLAN*.md: the task is NOT done until the plan says `state: done` or `abandoned`, with `result:`; ⚠I/A (1) unverified claims (I/A) over 30 days old: a debt, checked or dropped; ⚠newer (1) a file in the folder (named) is newer than the last entry: read it before trusting `next`. The full text of each: `BATON_HOME="<ROOT>" BATON_LOGBOOK="LOGBOOK.md" CLAUDE_PLUGIN_DATA="<TMP>/data" python3 "<REPO>/hooks/baton_session_start.py" --details`
 
 📝 Work newer than its logbook, from before this session: 3 · zeta-work -- write the entry each is missing (its files: the command above). A .batonignore line is the human's to add.
 

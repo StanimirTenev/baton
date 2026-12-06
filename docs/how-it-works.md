@@ -327,7 +327,12 @@ past `code:`), `⚠skill`, `⚠ref` (`next` names a file older than the logbook)
 (shelf life), `⚠next` (a pointer over 240 characters), `⚠retired`, `⚠parent`, and since v3.50.0
 `⚠tests`: the test command a human pinned (lesson L4) disagreed with the top entry's "tests pass" --
 failed, or ran no tests -- and that entry is still the top one; a new entry ends it (row 229; until
-then it was said once and kept only in `baton.tests.<folder>.json`). One line under
+then it was said once and kept only in `baton.tests.<folder>.json`). Since v3.51.0 also `⚠newer <file>`
+(row 261): a work file in the folder is newer than the last entry -- Stop's own comparison
+(`AHEAD`, filled by `unrecorded()` when the board calls it), without Stop's 90-second grace, so a
+reply saved a second after the entry is named before the agent trusts `next`; the newest file is
+named (cut to 40 characters), `+N` counts the rest. A message that names the task says the same
+(UserPromptSubmit reads that one folder, and Stop's memory of the logbooks without writing it). One line under
 the groups counts each kind present, says what it means, and gives the command that prints every
 check's full sentence, as the board said it before:
 

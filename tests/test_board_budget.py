@@ -223,6 +223,7 @@ def test_a_child_tag_shows_on_the_parents_line(tmp_path):
     _task(root, "p", OUT + 'next: "x"\n')
     c = _task(root, "c", OUT + "parent: p\n" + 'next: "y"\n')
     (c / "PLAN.md").write_text("---\nstate: open\n---\n", "utf-8")
+    os.utime(c / "PLAN.md", (time.time() - 2 * DAY,) * 2)     # older than the entry: no ⚠newer (row 261)
     board = _board(tmp_path, root)
     assert re.search(r"\(\+1 sub-task: \d+ ⚠plan\)", _line(board, "p")), _line(board, "p")
     assert "⚠plan (1)" in board

@@ -236,6 +236,26 @@ def touched(root: Path, logbook: str, prompt: str) -> list[tuple[str, str, str]]
     return found
 
 
+def newer_than_entry(folder: Path, logbook: str) -> list:
+    """Row 261: the work files of a named task newer than its last entry -- Stop's own comparison
+    (its memory of the logbook bodies, read and never written), for this one folder only."""
+    try:
+        spec = importlib.util.spec_from_file_location(
+            "baton_stop_for_prompt", Path(__file__).with_name("baton_stop.py"))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        try:
+            bodies = json.loads(mod._bodies_path().read_text("utf-8"))
+        except Exception:
+            bodies = {}
+        book = folder / logbook
+        if not book.is_file():
+            return []
+        return mod.newer_files(folder, logbook, mod.recorded_time(folder, book, bodies))
+    except Exception:
+        return []
+
+
 def _state_dir() -> Path:
     """Per-session state (ZA-OPRAVYANE row 53): `sessions/` beside Baton's other state --
     ${CLAUDE_PLUGIN_DATA} for the plugin, next to the hooks for install.sh. It was the shared temp
@@ -396,8 +416,12 @@ def main() -> int:
         lines = ["Baton: this message touches a task with a record. Read its logbook -- the "
                  "entries on this topic, not only the top one -- before proposing or acting:"]
         for name, entry, nxt in new:
+            ahead = newer_than_entry(root / name, logbook)
             lines.append(f"  - {name}: " + (f"last entry \"{entry}\"" if entry else "no entry yet")
-                         + (f"; next: {nxt}" if nxt else ""))
+                         + (f"; next: {nxt}" if nxt else "")
+                         + (f"; a file in the folder is newer than the last entry: {', '.join(ahead[:3])}"
+                            + (f" (+{len(ahead) - 3})" if len(ahead) > 3 else "")
+                            + " -- read it before trusting `next`" if ahead else ""))
         # What SessionStart reads as finished (FINISHED and _plan_problem there), said here
         # because "12 приключи" is the message that names a task to close it.
         lines.append(f"  If the human says it is finished: set `state: done` in the header of its "

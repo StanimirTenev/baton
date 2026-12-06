@@ -532,8 +532,8 @@ second waiter from removing the lock the first has just taken).
   you ask (never its link); when invitations pasted on the page wait for your decision, how many,
   never their text; when you have shared tasks, how many entries are new in each, your nickname for
   the friend, whose turn it is and how many signatures did not check, never a title or an entry;
-- when a message names a task: which task, the date of its last entry, its next step, and that
-  the logbook is to be read first;
+- when a message names a task: which task, the date of its last entry, its next step, since v3.51.0
+  the files in its folder newer than that entry (their names), and that the logbook is to be read first;
 - before a write: a note when a new or changed logbook heading carries a typed hour, with the
   path of `tools/baton_entry.py`. It never allows or blocks a tool call;
 - after a batch of tool calls: a note when a read came back empty or failed, and the line

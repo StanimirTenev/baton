@@ -403,6 +403,10 @@ _CALLS: dict = {}
 HOST = "unknown"
 FOREIGN: dict = {}      # folder name -> files newer than the logbook no call of this session touched
 NEWER: dict = {}        # folder name -> this session's files newer than the logbook (row 141)
+# Row 261: folder name -> every work file newer than the logbook, with no grace, filled only without
+# `since` (the board's call): a file saved a second after the entry is not "still being written" to
+# a session that has just started, and the board names it on the task's line.
+AHEAD: dict = {}
 
 
 def _epoch(stamp) -> float | None:
@@ -538,6 +542,7 @@ def unrecorded(root: Path, name: str, since: float | None = None,
     out = []
     FOREIGN.clear()
     NEWER.clear()
+    AHEAD.clear()
     REWRITTEN.clear()
     GREW.clear()
     TOPPED.clear()
@@ -568,6 +573,8 @@ def unrecorded(root: Path, name: str, since: float | None = None,
         logged = recorded_time(folder, logbook, bodies) if logbook.is_file() else 0.0
         if since is not None and len(REWRITTEN) > before and logbook.stat().st_mtime < since:
             REWRITTEN.pop()               # rewritten before this session: not this session's
+        if since is None and work > logged and logbook.is_file():
+            AHEAD[folder.name] = newer_files(folder, name, logged) or [newest_name]
         # Newer than the logbook at all -- but leave alone what is being written now.
         if since is not None and work < since:
             continue

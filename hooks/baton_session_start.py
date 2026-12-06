@@ -1651,13 +1651,15 @@ CHECKS = {
     "retired": "a retired constraint whose text is still there",
     "parent": "`parent:` cannot fold it, so it stands alone",
     "tests": "the pinned test run disagreed with the top entry's \"tests pass\"; no entry since",
+    "newer": "a file in the folder (named) is newer than the last entry: read it before trusting "
+             "`next`",
 }
 # The tag legend's short form, the fourth thing shortened (before any `next`).
 CHECKS_SHORT = {"plan": "open plan: task not done", "I/A": "unverified claims", "undated":
                 "undated claims", "code": "code moved", "skill": "skill missing/stale", "ref":
                 "`next` file older", "review": "review due", "next": "`next` too long",
                 "retired": "retired text present", "parent": "parent cannot fold it",
-                "tests": "pinned tests disagreed"}
+                "tests": "pinned tests disagreed", "newer": "file newer than last entry"}
 REMIND_ITEM = re.compile(r"^\s*(\d{4}-\d\d-\d\d|\d{1,2}\.\d{1,2}\.\d{4})\s*[:—–-]\s*(\S.*)$")
 
 
@@ -3082,6 +3084,8 @@ def compacted(own: dict) -> str:
 
 
 UNREAD: list = []     # the note for folders the walk did not read to the end (row 35)
+AHEAD: dict = {}      # folder name -> files newer than its last entry, no grace (row 261)
+NEWER_NAME_MAX = 40   # a file's name on a task's line is cut to this
 LOST: list = []       # the note for history gone without an entry saying so (row 37)
 
 
@@ -3092,6 +3096,7 @@ def unlogged_work(root: Path, name: str, save: bool = True) -> list[str]:
     not written, so a look does not use up what the board says once."""
     UNREAD.clear()
     LOST.clear()
+    AHEAD.clear()
     try:
         spec = importlib.util.spec_from_file_location(
             "baton_stop", Path(__file__).with_name("baton_stop.py"))
@@ -3100,6 +3105,7 @@ def unlogged_work(root: Path, name: str, save: bool = True) -> list[str]:
         if not save:
             mod._save_bodies = lambda *a, **k: None
         found = mod.unrecorded(root, name)
+        AHEAD.update(getattr(mod, "AHEAD", {}))
         if mod.TRUNCATED:
             UNREAD.append(f"Baton: not read to the end (over {mod.WALK_CAP:,} files), so newer work "
                           f"further in is not seen: {', '.join(mod.TRUNCATED)} -- name their data "
@@ -3305,6 +3311,11 @@ def main() -> int:
         return block
 
     unlogged = unlogged_work(root, name)
+    for r in active:
+        files, tags = AHEAD.get(r["name"]), r["tags"]
+        if files:
+            first = files[0] if len(files[0]) <= NEWER_NAME_MAX else files[0][:NEWER_NAME_MAX - 1] + "…"
+            tags.append(("newer", f"⚠newer {first}" + (f" +{len(files) - 1}" if len(files) > 1 else "")))
     if not recs and not unlogged and not UNREAD and not UNREADABLE and not LOST:
         return _notices_only(notices, start_line())
 
