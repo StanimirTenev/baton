@@ -107,3 +107,45 @@ def test_the_marker_is_found_in_a_utf16_claude_md(tmp_path):
     installed = (ROOT / "templates" / "CLAUDE.md").read_text(encoding="utf-8")
     out = _plugin_env(tmp_path, installed.encode("utf-16"))
     assert RULE not in json.loads(out.stdout)["hookSpecificOutput"]["additionalContext"]
+
+
+def _run_full(tmp_path, claude_md, state=None):
+    """The whole hook output, with a session state file of its own."""
+    home = tmp_path / "home"
+    (home / ".claude").mkdir(parents=True, exist_ok=True)
+    (home / ".claude" / "CLAUDE.md").write_text(claude_md, encoding="utf-8")
+    tasks = tmp_path / "tasks"
+    (tasks / "a").mkdir(parents=True, exist_ok=True)
+    (tasks / "a" / "LOGBOOK.md").write_text("## 2026-09-01 10:00 — a\n\ntext\n", encoding="utf-8")
+    (tmp_path / "data").mkdir(exist_ok=True)
+    env = {k: v for k, v in os.environ.items()
+           if not k.startswith(("BATON_", "CLAUDE_PLUGIN", "CLAUDE_CONFIG_DIR"))}
+    env.update(HOME=str(home), BATON_HOME=str(tasks), BATON_LOGBOOK="LOGBOOK.md",
+               CLAUDE_PLUGIN_ROOT=str(ROOT), CLAUDE_PLUGIN_DATA=str(tmp_path / "data"),
+               BATON_SESSION_STATE=str(state or tmp_path / "state.json"), BATON_PAGE="off",
+               BATON_BOX="off")
+    out = subprocess.run([sys.executable, str(HOOK)], input='{"source": "startup"}',
+                         capture_output=True, text=True, env=env)
+    assert out.returncode == 0, out.stderr
+    return json.loads(out.stdout)["hookSpecificOutput"]["additionalContext"]
+
+
+OLD_SECTION = ("# Baton\n\nInstalled by Baton, then rewritten by hand.\n\n"
+               "Keep a logbook per task. (no end marker)\n")
+
+
+def test_a_section_without_its_end_marker_is_said_once(tmp_path):
+    """Row 242 (02.12.2026, measured on this machine): a CLAUDE.md with "Installed by Baton" and no
+    end marker -- written by hand or by a Baton before v3.10.1 -- makes the plugin hold its own rules
+    back, and nothing said that the section is not the rules this version ships."""
+    first = _run_full(tmp_path, OLD_SECTION)
+    assert RULE not in first, "still not given twice"
+    assert "<!-- End of Baton section -->" in first and "CLAUDE.md" in first
+    again = _run_full(tmp_path, OLD_SECTION)
+    assert "<!-- End of Baton section -->" not in again, "said once"
+
+
+def test_a_section_the_installer_wrote_whole_says_nothing(tmp_path):
+    installed = (ROOT / "templates" / "CLAUDE.md").read_text(encoding="utf-8")
+    assert "<!-- End of Baton section -->" not in _run_full(tmp_path, "# mine\n\n" + installed).split(
+        "[baton:rules", 1)[0]

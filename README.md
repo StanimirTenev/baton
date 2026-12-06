@@ -527,7 +527,7 @@ second waiter from removing the lock the first has just taken).
   open questions a task's `QUESTIONS.md` holds, never their text), the
   last 2,500 characters of the kept conversation with the path to the rest, notices about
   Baton itself, and, when the ledger differs from the logbooks, the folders and headings of the
-  entries that did; as a plugin also Baton's rules, the text of `templates/CLAUDE.md` shipped with it (with the task root, the logbook name and the path of `tools/baton_entry.py` filled in);
+  entries that did; as a plugin also Baton's rules, the text of `templates/CLAUDE.md` shipped with it (with the task root, the logbook name and the path of `tools/baton_entry.py` filled in) -- not when your `~/.claude/CLAUDE.md` already has a section marked "Installed by Baton", so they are not read twice; since v3.51.0, when that section has no `<!-- End of Baton section -->` line (written by hand, or by a Baton before v3.10.1), the agent is told once per version that it may be older than the rules;
 - at session start, one line: the page never opens by itself, and the command that opens it when
   you ask (never its link); when invitations pasted on the page wait for your decision, how many,
   never their text; when you have shared tasks, how many entries are new in each, your nickname for

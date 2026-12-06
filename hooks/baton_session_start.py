@@ -2865,6 +2865,45 @@ def plugin_rules() -> str | None:
             + re.sub(r"`/(baton-[a-z-]+)`", lambda m: f"`{command(m.group(1))}`", text))
 
 
+RULES_END = "<!-- End of Baton section -->"     # hooks/_install_rules.py's END
+
+
+def rules_section_notice() -> str | None:
+    """Row 242 (02.12.2026): in plugin mode, a ~/.claude/CLAUDE.md with "Installed by Baton" and no
+    end marker -- written by hand, or by a Baton before v3.10.1 -- holds the plugin's rules back
+    (plugin_rules), and nothing said that this section is not the rules this version ships. Said
+    once per version, on the board path only."""
+    if not os.environ.get("CLAUDE_PLUGIN_ROOT"):
+        return None
+    try:
+        raw = (claude_dir() / "CLAUDE.md").read_bytes()
+    except OSError:
+        return None
+    mine = (raw.decode("utf-16", "replace") if raw[:2] in (b"\xff\xfe", b"\xfe\xff")
+            else raw.decode("utf-8", "replace"))
+    if "Installed by Baton" not in mine or RULES_END in mine:
+        return None
+    try:
+        state = json.loads(_state_file().read_text("utf-8"))
+    except Exception:
+        state = {}
+    state = state if isinstance(state, dict) else {}
+    if state.get("rules_unmarked_said") == BATON_VERSION:
+        return None
+    state["rules_unmarked_said"] = BATON_VERSION
+    try:
+        _state_file().write_text(json.dumps(state), "utf-8")
+    except OSError:
+        return None                 # cannot remember it was said: better silent than every time
+    return (f"📜 Baton: {claude_dir() / 'CLAUDE.md'} has a section marked \"Installed by Baton\" "
+            f"with no `{RULES_END}` line -- written by hand, or by a Baton before v3.10.1. While it "
+            f"is there the plugin does not send its own rules (v{BATON_VERSION}), so they are not "
+            "read twice; that section may be older than them. Tell the human once, in their "
+            "language: to take the current rules, they move that section out of CLAUDE.md (keep a "
+            "copy) and Baton sends the rules from the next start; if the section is theirs on "
+            "purpose, nothing to do. This note does not come back until the next version.")
+
+
 def _marked(block: str, text: str | None) -> str | None:
     """A fixed first line naming the block, so a tool that attributes context to its source
     can tell the board (grows with the tasks) from the rules (fixed) -- asked for 2026-10-10."""
@@ -3032,6 +3071,12 @@ def main() -> int:
         except OSError:
             pass
     notices = [n for n in (crash_notice(), tests_notice(), whats_new_notice()) if n]
+    try:
+        unmarked = rules_section_notice()
+    except Exception:
+        unmarked = None             # a file that cannot be read must not cost the board
+    if unmarked:
+        notices.append(unmarked)
     asked = update_notice(date.today())     # after whats_new_notice: both write the state file
     # The review offer waits for a session the update question does not speak in: a fresh
     # install's first session stacked the two (clean-install probe, 24.10).
