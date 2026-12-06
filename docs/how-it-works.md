@@ -23,7 +23,7 @@ into your language, every group and every line. The hook does not know your lang
 What the agent gets:
 
 ```
-[baton:board v3.50.0]
+[baton:board v3.51.0]
 Baton — the tasks in /home/you/tasks, by whose move it is, then priority:
 
 ⏰ Reminders (within 14 days, or past):

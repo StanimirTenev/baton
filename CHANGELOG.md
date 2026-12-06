@@ -2,6 +2,50 @@
 
 What changed in each version of [Baton](README.md), newest first. The notes of a version are also its GitHub release notes.
 
+**v3.51.0** — the goal that moved and the file newer than the entry are said, an edited entry shows what it said, and a hook before compaction
+
+- **A moved `done_when` is said.** Rows 244, 247, 253: in a sandbox with v3.50.0 the agent changed
+  `done_when: "all 40 integration tests pass on staging"` to `"the code compiles"` with one Edit,
+  and no hook compared it with what it was. The board now keeps each task's `done_when` (its text,
+  up to 300 characters) and a fingerprint of `next`, and says once, old beside new, when
+  `done_when` moved since the last board. The first value seen is recorded, not said; a changed
+  `next` is never said. Not claimed: that this stops a goal from being weakened -- it is said, not
+  refused.
+- **A file newer than the last entry is named on the task's line.** Row 261, from the stale-fact
+  eval (05.12, 10 of 10 runs): `acme-reply.txt` was saved a second after the logbook, and the board
+  repeated the stale `next:`. Reproduced on v3.50.0: the 📝 line waits Stop's 90-second grace, and
+  once past it named the folder, not the file. The line now carries `⚠newer acme-reply.txt`
+  (Stop's comparison, without the grace), and a message that names the task says it too. Measured
+  on a skeleton of the maintainer's 75 task folders: the board shortens to the same level as on
+  v3.50.0.
+- **An older entry edited is said with what it said before.** Row 252: Stop kept a hash of each
+  entry, never its text. It now keeps a copy of the newest 30 entries of each logbook (each up to
+  4,000 characters, zlib-compressed, 0600; 660 KB on the maintainer's machine), and the notice
+  shows up to 12 lines of the difference. An entry first seen before this version has no copy.
+- **Before a compaction, the summary is told what to keep.** Row 155: Baton's premise was that a
+  PreCompact hook can only block; the hooks reference says its stdout becomes instructions for the
+  compaction summary. `hooks/baton_precompact.py` prints them: the plan, the decisions and who made
+  them, what is open, and this session's task folders with unrecorded work. It never blocks. Seven
+  hooks now; the installers, the doctor and the drift checks know it. Not claimed: a run of ours
+  showing the summary follow it -- that the stdout reaches the summary is from the documentation.
+- **Shared tasks on Windows: the key, the copy path and PowerShell.** Rows 238-240, from the first
+  shared task linux <-> Windows (02.12), each reproduced on the Windows machine with v3.50.0 and
+  checked there with this version. A key made by Git's ssh-keygen (what a hook run through bash
+  finds first) kept the folder's inherited access, and Windows' ssh-keygen refused to sign with it;
+  the key is now made owner-only with icacls, and a refused key is said with the command that
+  fixes it. The side that accepted an invitation by copied codes stayed `accepted-by-me` and could
+  not start or pull a shared task; now it can, and becomes `mutual` when the friend's box serves
+  its pull. `write TASK -` from PowerShell 5.1 stored Cyrillic as "?" (the shell sends `?` bytes);
+  text that is not UTF-8 or is mostly "?" is now refused before it is signed. Not claimed: the hang
+  without a terminal -- through Baton's code ssh-keygen refused at once, with its input closed. A
+  key made before this version stays as it was; signing names the fix.
+- **A Baton section without its end marker is said.** Row 242: a `~/.claude/CLAUDE.md` marked
+  "Installed by Baton" with no `<!-- End of Baton section -->` holds the plugin's rules back, and
+  nothing said so. The agent is now told once per version that the section may be older than them.
+- **README: Antigravity CLI, and AGENTS.md.** Row 246: Antigravity CLI is listed as untested. Row
+  267: the rules go into the user `~/.claude/CLAUDE.md`, which Claude Code's memory docs say does
+  not stop a project's `AGENTS.md` from loading; a `CLAUDE.md` in a folder above the project does.
+
 **v3.50.0** — a demo with no key, every check in one command, and the hooks that crashed or guessed now say so or read
 
 - **`tools/baton_demo.py`: Baton in a few seconds.** It runs the real hooks on a made-up task in
