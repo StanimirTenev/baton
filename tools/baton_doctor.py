@@ -25,6 +25,7 @@ HOOKS = (
     ("baton_stop", "Stop", "at the end of every turn"),
     ("baton_batch", "PostToolBatch", "after the agent's tool calls"),
     ("baton_stop_failure", "StopFailure", "when a turn ends on an API error"),
+    ("baton_precompact", "PreCompact", "before the context is compacted"),
 )
 
 
@@ -467,7 +468,8 @@ def main() -> int:
               "agent.")
         return 1
     print("✅ Running. A hook marked ⏳ has not had its moment yet (Stop needs a finished\n"
-          "   turn, PostToolBatch a tool call, StopFailure an API error -- it may never run). If\n"
+          "   turn, PostToolBatch a tool call, StopFailure an API error, PreCompact a compaction --\n"
+          "   the last two may never run). If\n"
           "   Stop or PostToolBatch is still ⏳ after a turn with a tool call, it is failing.")
     return 0
 

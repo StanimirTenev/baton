@@ -118,7 +118,7 @@ answers the hand-back with no entry is handed back once more, and then let throu
 | Claude Agent SDK | untested | not run |
 | claude.ai chat (web, desktop, mobile) | **no** -- hooks are ignored, only the skills load, nothing is enforced | seen once (07.10, a desktop chat found only the skills), and the platform support table says so |
 | Cowork | loads hooks, but Baton is untested there | by documentation only |
-| OpenAI Codex CLI | yes, since v3.34.0 -- four of the six hooks, set up by hand: [codex/README.md](codex/README.md) | live with a model in `codex exec` (non-interactive); the interactive CLI not run |
+| OpenAI Codex CLI | yes, since v3.34.0 -- four of the seven hooks, set up by hand: [codex/README.md](codex/README.md) | live with a model in `codex exec` (non-interactive); the interactive CLI not run |
 | Google Gemini CLI | extension; live headless session proven 17.11 (v3.38.0), interactive not yet: [gemini/README.md](gemini/README.md) | live with a model in `gemini -p` (headless); the interactive CLI not run |
 | Cursor, OpenCode, GitHub Copilot | **no hooks** -- only the rule, pasted by hand, nothing enforced: [agents without hooks](#agents-without-hooks) | not checked here: no setup for their hooks is shipped |
 
@@ -467,9 +467,9 @@ non-zero naming what is missing or different. **Wipe the old disk only after `ve
 
 **Plugin:** `claude plugin uninstall baton` (add `--keep-data` to keep its settings; without it the state folder and the ledger in it are deleted, a pushed copy of the ledger stays).
 
-**Script install:** remove the six hook entries whose command runs a `baton_` script
+**Script install:** remove the seven hook entries whose command runs a `baton_` script
 (`baton_session_start.py`, `baton_stop.py`, `baton_prompt.py`, `baton_batch.py`,
-`baton_stop_failure.py`, `baton_pretool.py`) from `~/.claude/settings.json`,
+`baton_stop_failure.py`, `baton_pretool.py`, and since v3.51.0 `baton_precompact.py`) from `~/.claude/settings.json`,
 delete the Baton section from `~/.claude/CLAUDE.md` (the heading
 `# Baton — task folders and logbooks` and the text under it, marked
 `<!-- Installed by Baton. ... -->`), and remove `~/.claude/baton`, the six skills
@@ -515,7 +515,7 @@ there and asks nothing of Claude's memory or of any service.
 | `.baton-outside.md` in a task folder (or the task root) | one line when a command sent something off this machine (a push, a pull request or issue, a release, an upload to PyPI or npm), to be put in that task's next entry |
 | `baton.ledger/` in Baton's state folder, or where `ledger` in `baton.local.json` says | [the ledger](#the-ledger-an-older-entry-edited-is-seen): a git repository with one line per logbook entry (task root as `~/...`, folder, heading, time, two hashes, the host whose Stop recorded it; an ack's reason), committed by Stop on a turn it lets through; off with `"ledger": false`; beside it `baton.ledger.seen.json` and a lock while it is written. Never pushed by Baton |
 | Baton's state folder (`${CLAUDE_PLUGIN_DATA}` as a plugin, beside the hooks for a script install) | when each hook last ran, per-session notes, the lesson counts, the output of a test command you pinned, and the moved conversation files, deleted at a later session start once 7 days old |
-| `~/.claude/settings.json`, `~/.claude/CLAUDE.md` | **script install only**: the six hook entries and the Baton section, each with a copy of the file as it was. As a plugin neither file is touched |
+| `~/.claude/settings.json`, `~/.claude/CLAUDE.md` | **script install only**: the seven hook entries and the Baton section, each with a copy of the file as it was. As a plugin neither file is touched |
 
 The hooks never write a logbook; the agent does, and you can read every entry. While
 `tools/baton_entry.py` writes one it holds `.<logbook>.lock` beside it and writes through a
@@ -541,7 +541,12 @@ second waiter from removing the lock the first has just taken).
 - after a batch of tool calls: a note when a read came back empty or failed, and the line
   written to `.baton-outside.md`;
 - at the end of a turn: the turn is handed back when work is newer than the logbook, or when much
-  was said since the last entry.
+  was said since the last entry;
+- before a compaction (PreCompact, since v3.51.0): instructions for the compaction summary -- keep
+  the plan, the decisions and who made them, what is open -- and the names of the task folders
+  holding this session's work that their logbook does not record yet. Under 10,000 characters,
+  never a block. That Claude Code uses this stdout as instructions for the summary is from its
+  hooks reference, not from a run of ours.
 
 **Not done:** no profile of you is built, the hooks send nothing of the conversation anywhere,
 and no instruction is fetched from anywhere. As a plugin the hooks make no network request; the

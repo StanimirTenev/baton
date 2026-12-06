@@ -126,7 +126,7 @@ def test_the_hook_asks_the_shared_copy(clean, name):
     assert seen == [mod._local_file], "the hook's own _local_file, not another"
 
 
-@pytest.mark.parametrize("name", NAMES + ("baton_batch", "baton_pretool", "baton_stop_failure"))
+@pytest.mark.parametrize("name", NAMES + ("baton_batch", "baton_pretool", "baton_stop_failure", "baton_precompact"))
 def test_a_hook_without_baton_py_says_so(tmp_path, name):
     """Until stage 3 a hook alone ran a fallback copy of config(); before that copy existed, it
     crashed inside main() and exited 0 with nothing on stderr -- the heartbeat that would have
@@ -140,7 +140,7 @@ def test_a_hook_without_baton_py_says_so(tmp_path, name):
     import sys
     alone = tmp_path / "hooks"
     alone.mkdir()
-    for hook in NAMES + ("baton_batch", "baton_pretool", "baton_stop_failure"):   # not _baton.py
+    for hook in NAMES + ("baton_batch", "baton_pretool", "baton_stop_failure", "baton_precompact"):   # not _baton.py
         shutil.copy(HOOKS / f"{hook}.py", alone)
     out = subprocess.run([sys.executable, str(alone / f"{name}.py")], input="{}",
                          capture_output=True, text=True, timeout=30)

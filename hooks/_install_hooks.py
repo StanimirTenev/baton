@@ -88,6 +88,7 @@ def main() -> int:
         "UserPromptSubmit": os.path.join(hookdir, "baton_prompt.py"),
         "PostToolBatch": os.path.join(hookdir, "baton_batch.py"),
         "StopFailure": os.path.join(hookdir, "baton_stop_failure.py"),
+        "PreCompact": os.path.join(hookdir, "baton_precompact.py"),
     }
     # Only PreToolUse is filtered to the tools it speaks to, so it does not spawn on every call.
     matchers = {"PreToolUse": "Write|Edit|MultiEdit|Bash|Skill"}
@@ -97,7 +98,7 @@ def main() -> int:
     def is_baton(h):
         blob = str(h.get("command", "")) + " " + " ".join(map(str, h.get("args", []) or []))
         return bool(re.search(
-            r"(?:^|[\\/\s\"'])baton_(?:session_start|stop(?:_failure)?|prompt|batch|pretool)\.py(?![\w.])", blob))
+            r"(?:^|[\\/\s\"'])baton_(?:session_start|stop(?:_failure)?|prompt|batch|pretool|precompact)\.py(?![\w.])", blob))
 
     hooks = data.setdefault("hooks", {})
     changed = False

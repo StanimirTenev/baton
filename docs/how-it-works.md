@@ -778,6 +778,17 @@ Two Stop checks came from that evening, both mechanical:
   the evening the prompt hook shipped. It now remembers the body below the header by hash
   (`baton.bodies.json` next to the hooks); while the body is unchanged, its first-seen time
   stands. Nothing remembered yet means the file time, as before, so a first run raises nothing.
+- **Before a compaction** (since v3.51.0, row 155). `hooks/baton_precompact.py` runs on
+  PreCompact (manual and auto). Claude Code's hooks reference, re-read 06.12.2026: "When a
+  PreCompact hook exits 0 and doesn't block, Claude Code uses its stdout as instructions for the
+  compaction summary. Keep that stdout under 10,000 characters per hook." It prints plain text,
+  at most 9,000 characters: keep the plan and its steps, every decision and who made it, what is
+  open, the files and folders worked on; and the task folders holding this session's work that
+  their logbook does not record yet (Stop's `unrecorded()` with this session's calls, its memory
+  read and not written; none without a transcript). It never blocks: exit 0, or 1 when `_baton.py`
+  is missing. Whether the summary follows it is the model's; that the stdout reaches it is by
+  documentation, not a run of ours. SessionStart (`source: "compact"`) still asks for the entries
+  right after.
 - **An older entry rewritten is not an entry** (since v3.17.0). The entries are remembered one by
   one as well. A change confined to the top records the work: new entries above the newest, the
   newest one completed or its heading corrected, or -- in a logbook kept oldest-first -- one

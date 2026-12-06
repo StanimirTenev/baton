@@ -81,6 +81,7 @@ installed, no download without `--allow-download`. More: [Show the screen](../RE
 
 - **The one line for the human.** At session start Baton prints a single line, "🧭 Baton: … on your move" (`systemMessage`). In `codex exec` that line was shown nowhere. The board still reaches the agent, which shows it in its first reply. The interactive CLI was not tested.
 - **PostToolBatch and StopFailure.** Codex has neither event, so lesson L2 (`baton_batch.py`) and the record of a failed turn (`baton_stop_failure.py`) do not run. The Skill tool does not exist in Codex either, so skill calls are not counted.
+- **PreCompact** (`baton_precompact.py`, since v3.51.0) is not set up under Codex: whether Codex has an event before compaction whose output reaches the summary has not been checked.
 - **Reading the transcript for chat.** The board's "messages since the last entry" count and the answer check at Stop read Claude Code's transcript format. Under Codex they find nothing and stay quiet.
 - **Subagents.** Codex keeps a subagent's transcript in a separate rollout file. Stop reads only the main session's file.
 - **The transcript format.** Codex calls its transcript format "not a stable interface for hooks". The reader takes the field names from Codex's own code, and only part of them has been seen in a live rollout so far. If the format changes, Stop falls back to what it did before it could read Codex at all: it counts every file saved since the session began as this session's work.

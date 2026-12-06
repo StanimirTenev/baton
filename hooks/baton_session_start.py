@@ -271,7 +271,8 @@ def open_board(source, root: Path, logbook: str) -> None:
 
 HOOK_EVENTS = (("baton_session_start", "SessionStart"), ("baton_prompt", "UserPromptSubmit"),
                ("baton_stop", "Stop"), ("baton_batch", "PostToolBatch"),
-               ("baton_stop_failure", "StopFailure"), ("baton_pretool", "PreToolUse"))
+               ("baton_stop_failure", "StopFailure"), ("baton_pretool", "PreToolUse"),
+               ("baton_precompact", "PreCompact"))
 
 
 def marker_order(path: Path, when: str) -> tuple:
@@ -778,7 +779,8 @@ def install_drift() -> list[str]:
         return []
     pairs = [(name, Path(__file__).with_name(name), src / name)
              for name in ("baton_session_start.py", "baton_stop.py", "baton_prompt.py",
-                          "baton_batch.py", "baton_stop_failure.py", "baton_pretool.py", "_baton.py")
+                          "baton_batch.py", "baton_stop_failure.py", "baton_pretool.py",
+                          "baton_precompact.py", "_baton.py")
              + (("hooks.json",) if plugin() else ())]
     # The skills too (row 51, Benjamin Brachert, 22.10: a changed SKILL.md compared as nothing):
     # beside the hooks folder in the source; ~/.claude/skills for install.sh, the plugin's own.
@@ -861,7 +863,8 @@ def plugin_drift() -> str | None:
             return None             # the catalog moved on; whether to update is the human's call
         differ = []
         for hook in ("baton_session_start.py", "baton_stop.py", "baton_prompt.py",
-                     "baton_batch.py", "baton_stop_failure.py", "baton_pretool.py", "_baton.py", "hooks.json"):
+                     "baton_batch.py", "baton_stop_failure.py", "baton_pretool.py",
+                     "baton_precompact.py", "_baton.py", "hooks.json"):
             here, there = root / "hooks" / hook, release / "hooks" / hook
             try:
                 if here.read_bytes() != there.read_bytes():
@@ -3033,7 +3036,8 @@ def compacted(own: dict) -> str:
     Promised publicly on 2026-10-03. Not in a PreCompact hook: one can block the compaction, and
     one that exits 0 without blocking has its stdout used as instructions for the compaction
     summary, and its `systemMessage` is discarded (code.claude.com/docs/en/hooks#precompact).
-    Baton ships no PreCompact hook (yet). So the reminder comes right after,
+    Since v3.51.0 Baton's PreCompact hook (baton_precompact.py, row 155) uses that stdout to tell
+    the summary what to keep; the reminder to write the entries still comes right after,
     while the summary and the transcript still hold what was done. Not the board: before v3.12.0 this case got
     the whole board again, with the instruction to open the next reply with it."""
     root, name = config()
