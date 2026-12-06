@@ -120,7 +120,15 @@ answers the hand-back with no entry is handed back once more, and then let throu
 | Cowork | loads hooks, but Baton is untested there | by documentation only |
 | OpenAI Codex CLI | yes, since v3.34.0 -- four of the seven hooks, set up by hand: [codex/README.md](codex/README.md) | live with a model in `codex exec` (non-interactive); the interactive CLI not run |
 | Google Gemini CLI | extension; live headless session proven 17.11 (v3.38.0), interactive not yet: [gemini/README.md](gemini/README.md) | live with a model in `gemini -p` (headless); the interactive CLI not run |
+| Google Antigravity CLI (`agy`) | untested | not run. Said in X on 02.12 (not checked by us): it has a SessionStart hook in `~/.gemini/config/hooks.json` and reads AGENTS.md / GEMINI.md. Whether the Gemini extension in `gemini/` runs under it is not known |
 | Cursor, OpenCode, GitHub Copilot | **no hooks** -- only the rule, pasted by hand, nothing enforced: [agents without hooks](#agents-without-hooks) | not checked here: no setup for their hooks is shipped |
+
+**Your project's AGENTS.md still loads.** Baton puts its rules in your *user* `~/.claude/CLAUDE.md`
+(script install) or sends them from SessionStart (plugin), never in a project's `CLAUDE.md`. Claude
+Code reads a project's `AGENTS.md` only when no `CLAUDE.md` is in the working directory or above
+it, and its memory documentation lists `~/.claude/CLAUDE.md` among the files that "Don't count, and
+keep loading alongside `AGENTS.md`" (code.claude.com/docs/en/memory, read 06.12.2026). A `CLAUDE.md`
+of your own in a folder above the project -- your home folder, say -- does count.
 
 **A host, not a model.** Baton works in a *host*: an agent runtime that runs hooks when a session
 starts and when a turn ends -- Claude Code, Codex CLI, Gemini CLI. The hooks read what the host
