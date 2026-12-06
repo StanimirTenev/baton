@@ -378,6 +378,17 @@ frozen, and whose newest dated entry is more than 30 days old are named in one l
 `💤 3 without an entry for 30+ days: ... -- freeze? (state: frozen)`. Baton never changes a
 state itself; the human decides.
 
+**The goal moved** (since v3.51.0, rows 244, 247, 253). The board keeps, per task folder, a
+fingerprint of `done_when:` with its text (up to 300 characters) and a fingerprint of `next:`, in
+`goals` of the session state file (`baton.state.json`). When a task's `done_when` differs from the
+one the last board saw, the board says it once, in a line that is never shortened:
+`🎯 done_when changed since the last board ... - 12 release: was "all 40 integration tests pass on
+staging" → now "the code compiles"` (each side cut to 110 characters, three tasks named, the rest
+counted). A removed `done_when` is said too. The first value seen is recorded and not said, nor is
+one added where there was none; quoting and the Bulgarian key are read as the same value. `next`
+changes every session and is never said: only its fingerprint is kept (row 241 may read it).
+`--details` and the reminder after a compaction neither record nor use the notice up.
+
 ## Skills a task needs
 
 A task folder holds two things: **state** (the header) and **history** (the logbook). It

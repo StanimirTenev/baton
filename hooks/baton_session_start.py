@@ -14,6 +14,7 @@ starts blind. Two modes, chosen per folder:
 Prints nothing when there are no task folders, so a fresh machine stays quiet.
 """
 from __future__ import annotations   # `str | None`, `list[str]`: Python 3.8 and 3.9 too
+import hashlib
 import importlib.util
 import json
 import os
@@ -1845,6 +1846,64 @@ def fold(recs: list) -> None:
                           "of its own")
 
 
+# Rows 244, 247, 253 (02-04.12.2026): a weakened `done_when:` passed in silence -- in a sandbox the
+# agent changed "all 40 integration tests pass on staging" to "the code compiles" with one Edit, and
+# no hook compared it with what it was. The board keeps a fingerprint of each task's `done_when`
+# (its text too, cut to GOAL_KEPT, so the old one can be shown) and of `next` (a fingerprint only:
+# row 241 may read it), in the session state file. A `done_when` that moved since the last board is
+# said once, the old line beside the new. The first value seen is recorded, not said; nor is one
+# added where there was none. A changed `next` is recorded, never said: it moves every session.
+GOAL_KEPT = 300
+GOAL_SHOWN = 110
+GOALS_NAMED = 3
+
+
+def _goal_hash(value) -> str:
+    return hashlib.sha256(str(value or "").strip().encode("utf-8")).hexdigest()[:16]
+
+
+def goals_moved(recs: list) -> list:
+    """(task name, old done_when, new done_when) for each task whose `done_when` moved since the
+    last board; records what it sees. Called on the board path only, never by `--details`."""
+    try:
+        state = json.loads(_state_file().read_text("utf-8"))
+    except Exception:
+        state = {}
+    state = state if isinstance(state, dict) else {}
+    goals = state.get("goals") if isinstance(state.get("goals"), dict) else {}
+    moved = []
+    for r in recs:
+        if not r["fm"]:
+            continue
+        key = str(r["folder"])
+        want = str(r["fm"].get("done_when") or "").strip()
+        was = goals.get(key) if isinstance(goals.get(key), dict) else {}
+        old = was.get("done_when") if isinstance(was.get("done_when"), dict) else None
+        if old and old.get("h") != _goal_hash(want) and old.get("h") != _goal_hash(""):
+            moved.append((r["name"], str(old.get("text") or ""), want))
+        goals[key] = {"done_when": {"h": _goal_hash(want), "text": want[:GOAL_KEPT]},
+                      "next": {"h": _goal_hash(r["fm"].get("next"))}}
+    state["goals"] = goals
+    try:
+        _state_file().write_text(json.dumps(state, ensure_ascii=False), "utf-8")
+    except OSError:
+        return []                   # cannot remember it: better silent than every time
+    return moved
+
+
+def goals_line(moved: list) -> str | None:
+    """One fixed line of the board: the old `done_when` beside the new, for the first few."""
+    if not moved:
+        return None
+    cut = lambda t: (t[:GOAL_SHOWN].rstrip() + "…") if len(t) > GOAL_SHOWN else t   # noqa: E731
+    shown = [f"- {numbered(n)}: was \"{cut(o)}\" → now " + (f"\"{cut(w)}\"" if w else "none")
+             for n, o, w in moved[:GOALS_NAMED]]
+    more = len(moved) - GOALS_NAMED
+    return ("🎯 done_when changed since the last board -- the goal moved; tell the human, and say "
+            "why in the task's next entry (said once):\n" + "\n".join(shown)
+            + (f"\n- and {more} more" if more > 0 else ""))
+
+
 def details_text(recs: list, drift: list, unlogged: list, today: date) -> str:
     """What the board said in full before v3.48.0: the unclosed plans, the shelf life and the
     work newer than its logbook, word for word; and every reminder, near or far."""
@@ -3138,6 +3197,10 @@ def main() -> int:
 
     today = date.today()
     recs = scan(folders, name, today)
+    try:
+        goal_line = goals_line(goals_moved(recs))
+    except Exception:
+        goal_line = None            # a state file that cannot be read must not cost the board
     drift: list[str] = []          # not about a task: a line of their own, kept as it was
     drifted = install_drift()
     if drifted:
@@ -3267,6 +3330,8 @@ def main() -> int:
                      + ", ".join(numbered(r["name"]) for r in sleepy)
                      + " -- freeze? (`state: frozen`; the human decides, Baton changes nothing)")
     fixed += drift
+    if goal_line:
+        fixed.append(goal_line)
     if unlogged:
         # Stop asks only about this session's work (v3.10.1); the older debt is shown here.
         fixed.append("📝 Work newer than its logbook, from before this session: "
