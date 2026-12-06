@@ -88,6 +88,7 @@ or that it crashed.
 
 ## News
 
+- **2026-12-06, v3.51.0** -- a moved `done_when` is said with the old beside the new, a file newer than the last entry is named on the task's line (`⚠newer`), an edited entry shows what it said, a PreCompact hook tells the summary what to keep, shared tasks fixed on Windows.
 - **2026-12-02, v3.50.0** -- a demo with no key (`tools/baton_demo.py`), every check in one command (`tools/baton_lint.py`), a failed pinned test run on the board (`⚠tests`), "Where it works" says how each host was checked.
 - **2026-11-29, v3.49.0** -- show the screen: a recording or a video you have becomes `zapis.md` in the task folder (`tools/baton_record.py`); every tool speaks UTF-8 on a Windows cp1252 console (issue #3); card headings as sentences.
 - **2026-11-28, v3.48.0** -- the board reaches the agent whole: each check a tag on its task's line, never over 9,000 characters, sub-tasks (`parent:`), reminders (`remind:`), a freeze suggestion.
@@ -118,9 +119,17 @@ answers the hand-back with no entry is handed back once more, and then let throu
 | Claude Agent SDK | untested | not run |
 | claude.ai chat (web, desktop, mobile) | **no** -- hooks are ignored, only the skills load, nothing is enforced | seen once (07.10, a desktop chat found only the skills), and the platform support table says so |
 | Cowork | loads hooks, but Baton is untested there | by documentation only |
-| OpenAI Codex CLI | yes, since v3.34.0 -- four of the six hooks, set up by hand: [codex/README.md](codex/README.md) | live with a model in `codex exec` (non-interactive); the interactive CLI not run |
+| OpenAI Codex CLI | yes, since v3.34.0 -- four of the seven hooks, set up by hand: [codex/README.md](codex/README.md) | live with a model in `codex exec` (non-interactive); the interactive CLI not run |
 | Google Gemini CLI | extension; live headless session proven 17.11 (v3.38.0), interactive not yet: [gemini/README.md](gemini/README.md) | live with a model in `gemini -p` (headless); the interactive CLI not run |
+| Google Antigravity CLI (`agy`) | untested | not run. Said in X on 02.12 (not checked by us): it has a SessionStart hook in `~/.gemini/config/hooks.json` and reads AGENTS.md / GEMINI.md. Whether the Gemini extension in `gemini/` runs under it is not known |
 | Cursor, OpenCode, GitHub Copilot | **no hooks** -- only the rule, pasted by hand, nothing enforced: [agents without hooks](#agents-without-hooks) | not checked here: no setup for their hooks is shipped |
+
+**Your project's AGENTS.md still loads.** Baton puts its rules in your *user* `~/.claude/CLAUDE.md`
+(script install) or sends them from SessionStart (plugin), never in a project's `CLAUDE.md`. Claude
+Code reads a project's `AGENTS.md` only when no `CLAUDE.md` is in the working directory or above
+it, and its memory documentation lists `~/.claude/CLAUDE.md` among the files that "Don't count, and
+keep loading alongside `AGENTS.md`" (code.claude.com/docs/en/memory, read 06.12.2026). A `CLAUDE.md`
+of your own in a folder above the project -- your home folder, say -- does count.
 
 **A host, not a model.** Baton works in a *host*: an agent runtime that runs hooks when a session
 starts and when a turn ends -- Claude Code, Codex CLI, Gemini CLI. The hooks read what the host
@@ -269,6 +278,8 @@ answers it. A code to copy by hand still works.
    the ID it was for, once. Then you are friends on both sides. An invitation that came by a messenger
    is answered the same way back (or when your box cannot be reached): their page puts the reply on
    the clipboard with the same WhatsApp, Email and Copy buttons, and you paste it on yours.
+   Until then their side shows you as accepted, not yet friends; since v3.51.0 they can already
+   start a shared task with you, and the first pull from your box marks you friends there too.
 
 **Nicknames** are yours: up to 40 characters of plain text, shown as "nickname (BTN-...)", changed
 with **Rename**. They are kept in `friends.json` only: never in a code, never sent, never in the
@@ -381,6 +392,8 @@ says when a recorded entry changed or is gone; you decide, with `tools/baton_led
 and `ack`. On by default; `"ledger": false` in `baton.local.json` turns it off. **On this machine
 it shows a careless edit, not a deliberate one**: the agent runs as you and can rewrite the
 ledger or run `ack` itself, unless a copy is pushed to a remote that refuses a rewritten history.
+Since v3.51.0 Stop also keeps a copy of the newest 30 entries of each logbook, so when an older
+entry is edited its notice shows what the entry said before, not only that it changed.
 All of it: [the ledger](docs/how-it-works.md#the-ledger-an-older-entry-edited-is-seen).
 
 ## Show the screen: a recording into the task folder
@@ -463,9 +476,9 @@ non-zero naming what is missing or different. **Wipe the old disk only after `ve
 
 **Plugin:** `claude plugin uninstall baton` (add `--keep-data` to keep its settings; without it the state folder and the ledger in it are deleted, a pushed copy of the ledger stays).
 
-**Script install:** remove the six hook entries whose command runs a `baton_` script
+**Script install:** remove the seven hook entries whose command runs a `baton_` script
 (`baton_session_start.py`, `baton_stop.py`, `baton_prompt.py`, `baton_batch.py`,
-`baton_stop_failure.py`, `baton_pretool.py`) from `~/.claude/settings.json`,
+`baton_stop_failure.py`, `baton_pretool.py`, and since v3.51.0 `baton_precompact.py`) from `~/.claude/settings.json`,
 delete the Baton section from `~/.claude/CLAUDE.md` (the heading
 `# Baton — task folders and logbooks` and the text under it, marked
 `<!-- Installed by Baton. ... -->`), and remove `~/.claude/baton`, the six skills
@@ -498,7 +511,7 @@ there and asks nothing of Claude's memory or of any service.
 | where | what |
 |---|---|
 | your task root | the root itself, if it is missing, at the first session |
-| `~/.claude/baton/identity/baton_ed25519` (+ `.pub`) | since v3.42.0: this install's own key, made once by `ssh-keygen` (Ed25519, no passphrase, readable only by you). Its short fingerprint, `BTN-XXXX-XXXX-XXXX`, is the ID shown above the board at every start and `/clear` -- the number you give to people you trust, for tasks shared between them. Nothing is sent anywhere. Delete the folder and a new ID is made; `BATON_IDENTITY` points it elsewhere |
+| `~/.claude/baton/identity/baton_ed25519` (+ `.pub`) | since v3.42.0: this install's own key, made once by `ssh-keygen` (Ed25519, no passphrase, readable only by you; on Windows, since v3.51.0, made owner-only with `icacls /inheritance:r` before it is moved in, because a key made by Git's ssh-keygen kept the folder's inherited access and Windows' ssh-keygen then refused to sign with it). Its short fingerprint, `BTN-XXXX-XXXX-XXXX`, is the ID shown above the board at every start and `/clear` -- the number you give to people you trust, for tasks shared between them. Nothing is sent anywhere. Delete the folder and a new ID is made; `BATON_IDENTITY` points it elsewhere |
 | `~/.claude/baton/baton.page.json` (beside the identity folder) | since v3.43.0: the page server's pid, port, version and the random key of its link, readable only by you; written when it starts, removed when it stops. Beside it `baton.page.lock` for a moment while a server starts |
 | `<task root>/.shared/<name>/<logbook>` | since v3.45.0: the logbook of a shared task you started, written by `tools/baton_shared.py` and by your box when a friend writes (each entry under the same lock as `tools/baton_entry.py`) |
 | `~/.claude/baton/shared/` | since v3.45.0: `registry.json` (the shared tasks you started, and the read copies of a friend's with their entries and whether each checked), `<task>.jsonl` (the signed entries of a task you started), `registry.lock` while it is written |
@@ -511,7 +524,7 @@ there and asks nothing of Claude's memory or of any service.
 | `.baton-outside.md` in a task folder (or the task root) | one line when a command sent something off this machine (a push, a pull request or issue, a release, an upload to PyPI or npm), to be put in that task's next entry |
 | `baton.ledger/` in Baton's state folder, or where `ledger` in `baton.local.json` says | [the ledger](#the-ledger-an-older-entry-edited-is-seen): a git repository with one line per logbook entry (task root as `~/...`, folder, heading, time, two hashes, the host whose Stop recorded it; an ack's reason), committed by Stop on a turn it lets through; off with `"ledger": false`; beside it `baton.ledger.seen.json` and a lock while it is written. Never pushed by Baton |
 | Baton's state folder (`${CLAUDE_PLUGIN_DATA}` as a plugin, beside the hooks for a script install) | when each hook last ran, per-session notes, the lesson counts, the output of a test command you pinned, and the moved conversation files, deleted at a later session start once 7 days old |
-| `~/.claude/settings.json`, `~/.claude/CLAUDE.md` | **script install only**: the six hook entries and the Baton section, each with a copy of the file as it was. As a plugin neither file is touched |
+| `~/.claude/settings.json`, `~/.claude/CLAUDE.md` | **script install only**: the seven hook entries and the Baton section, each with a copy of the file as it was. As a plugin neither file is touched |
 
 The hooks never write a logbook; the agent does, and you can read every entry. While
 `tools/baton_entry.py` writes one it holds `.<logbook>.lock` beside it and writes through a
@@ -525,19 +538,24 @@ second waiter from removing the lock the first has just taken).
   open questions a task's `QUESTIONS.md` holds, never their text), the
   last 2,500 characters of the kept conversation with the path to the rest, notices about
   Baton itself, and, when the ledger differs from the logbooks, the folders and headings of the
-  entries that did; as a plugin also Baton's rules, the text of `templates/CLAUDE.md` shipped with it (with the task root, the logbook name and the path of `tools/baton_entry.py` filled in);
+  entries that did; as a plugin also Baton's rules, the text of `templates/CLAUDE.md` shipped with it (with the task root, the logbook name and the path of `tools/baton_entry.py` filled in) -- not when your `~/.claude/CLAUDE.md` already has a section marked "Installed by Baton", so they are not read twice; since v3.51.0, when that section has no `<!-- End of Baton section -->` line (written by hand, or by a Baton before v3.10.1), the agent is told once per version that it may be older than the rules;
 - at session start, one line: the page never opens by itself, and the command that opens it when
   you ask (never its link); when invitations pasted on the page wait for your decision, how many,
   never their text; when you have shared tasks, how many entries are new in each, your nickname for
   the friend, whose turn it is and how many signatures did not check, never a title or an entry;
-- when a message names a task: which task, the date of its last entry, its next step, and that
-  the logbook is to be read first;
+- when a message names a task: which task, the date of its last entry, its next step, since v3.51.0
+  the files in its folder newer than that entry (their names), and that the logbook is to be read first;
 - before a write: a note when a new or changed logbook heading carries a typed hour, with the
   path of `tools/baton_entry.py`. It never allows or blocks a tool call;
 - after a batch of tool calls: a note when a read came back empty or failed, and the line
   written to `.baton-outside.md`;
 - at the end of a turn: the turn is handed back when work is newer than the logbook, or when much
-  was said since the last entry.
+  was said since the last entry;
+- before a compaction (PreCompact, since v3.51.0): instructions for the compaction summary -- keep
+  the plan, the decisions and who made them, what is open -- and the names of the task folders
+  holding this session's work that their logbook does not record yet. Under 10,000 characters,
+  never a block. That Claude Code uses this stdout as instructions for the summary is from its
+  hooks reference, not from a run of ours.
 
 **Not done:** no profile of you is built, the hooks send nothing of the conversation anywhere,
 and no instruction is fetched from anywhere. As a plugin the hooks make no network request; the

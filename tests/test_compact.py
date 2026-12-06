@@ -3,8 +3,9 @@
 Promised publicly on 2026-10-03: Baton did nothing at compaction. The documented way in is
 SessionStart with `source: "compact"`. A PreCompact hook can block compaction, and one that exits
 0 without blocking has its stdout used as instructions for the compaction summary,
-and its `systemMessage` is discarded (code.claude.com/docs/en/hooks#precompact). Baton ships no
-PreCompact hook (yet). Before v3.12.0 SessionStart did fire on compaction, but
+and its `systemMessage` is discarded (code.claude.com/docs/en/hooks#precompact). Since v3.51.0
+Baton ships one, which tells the summary what to keep (tests/test_precompact.py); this file is about
+what comes after. Before v3.12.0 SessionStart did fire on compaction, but
 it re-sent the whole board with the instruction to open the next reply with it -- mid-session.
 
 Run the way the harness runs it: a subprocess with the hook's JSON on stdin.

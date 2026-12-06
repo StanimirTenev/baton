@@ -23,7 +23,7 @@ into your language, every group and every line. The hook does not know your lang
 What the agent gets:
 
 ```
-[baton:board v3.50.0]
+[baton:board v3.51.0]
 Baton — the tasks in /home/you/tasks, by whose move it is, then priority:
 
 ⏰ Reminders (within 14 days, or past):
@@ -327,7 +327,12 @@ past `code:`), `⚠skill`, `⚠ref` (`next` names a file older than the logbook)
 (shelf life), `⚠next` (a pointer over 240 characters), `⚠retired`, `⚠parent`, and since v3.50.0
 `⚠tests`: the test command a human pinned (lesson L4) disagreed with the top entry's "tests pass" --
 failed, or ran no tests -- and that entry is still the top one; a new entry ends it (row 229; until
-then it was said once and kept only in `baton.tests.<folder>.json`). One line under
+then it was said once and kept only in `baton.tests.<folder>.json`). Since v3.51.0 also `⚠newer <file>`
+(row 261): a work file in the folder is newer than the last entry -- Stop's own comparison
+(`AHEAD`, filled by `unrecorded()` when the board calls it), without Stop's 90-second grace, so a
+reply saved a second after the entry is named before the agent trusts `next`; the newest file is
+named (cut to 40 characters), `+N` counts the rest. A message that names the task says the same
+(UserPromptSubmit reads that one folder, and Stop's memory of the logbooks without writing it). One line under
 the groups counts each kind present, says what it means, and gives the command that prints every
 check's full sentence, as the board said it before:
 
@@ -377,6 +382,17 @@ the board reads `remind:`; the budget never shortens it.
 frozen, and whose newest dated entry is more than 30 days old are named in one line:
 `💤 3 without an entry for 30+ days: ... -- freeze? (state: frozen)`. Baton never changes a
 state itself; the human decides.
+
+**The goal moved** (since v3.51.0, rows 244, 247, 253). The board keeps, per task folder, a
+fingerprint of `done_when:` with its text (up to 300 characters) and a fingerprint of `next:`, in
+`goals` of the session state file (`baton.state.json`). When a task's `done_when` differs from the
+one the last board saw, the board says it once, in a line that is never shortened:
+`🎯 done_when changed since the last board ... - 12 release: was "all 40 integration tests pass on
+staging" → now "the code compiles"` (each side cut to 110 characters, three tasks named, the rest
+counted). A removed `done_when` is said too. The first value seen is recorded and not said, nor is
+one added where there was none; quoting and the Bulgarian key are read as the same value. `next`
+changes every session and is never said: only its fingerprint is kept (row 241 may read it).
+`--details` and the reminder after a compaction neither record nor use the notice up.
 
 ## Skills a task needs
 
@@ -762,6 +778,17 @@ Two Stop checks came from that evening, both mechanical:
   the evening the prompt hook shipped. It now remembers the body below the header by hash
   (`baton.bodies.json` next to the hooks); while the body is unchanged, its first-seen time
   stands. Nothing remembered yet means the file time, as before, so a first run raises nothing.
+- **Before a compaction** (since v3.51.0, row 155). `hooks/baton_precompact.py` runs on
+  PreCompact (manual and auto). Claude Code's hooks reference, re-read 06.12.2026: "When a
+  PreCompact hook exits 0 and doesn't block, Claude Code uses its stdout as instructions for the
+  compaction summary. Keep that stdout under 10,000 characters per hook." It prints plain text,
+  at most 9,000 characters: keep the plan and its steps, every decision and who made it, what is
+  open, the files and folders worked on; and the task folders holding this session's work that
+  their logbook does not record yet (Stop's `unrecorded()` with this session's calls, its memory
+  read and not written; none without a transcript). It never blocks: exit 0, or 1 when `_baton.py`
+  is missing. Whether the summary follows it is the model's; that the stdout reaches it is by
+  documentation, not a run of ours. SessionStart (`source: "compact"`) still asks for the entries
+  right after.
 - **An older entry rewritten is not an entry** (since v3.17.0). The entries are remembered one by
   one as well. A change confined to the top records the work: new entries above the newest, the
   newest one completed or its heading corrected, or -- in a logbook kept oldest-first -- one
@@ -769,7 +796,13 @@ Two Stop checks came from that evening, both mechanical:
   that an older entry changed: the logbook is a record, so what was wrong gets a new entry at
   the top. **What it does not catch:** a rewrite of the newest entry itself -- by decision, it is
   the same edit as completing or correcting it -- and a rewrite by a session before this one (it
-  is remembered, not reported).
+  is remembered, not reported). Since v3.51.0 (row 252) Stop also keeps a copy of each entry's
+  text from the first time it sees it -- the newest 30 entries of a logbook, each cut to 4,000
+  characters -- in `<memory>.texts.z` beside its memory of the logbooks (zlib-compressed JSON,
+  0600, written only when it changed; 660 KB measured on a skeleton copy of the maintainer's 75 task folders), and
+  the notice shows what the edit changed: up to 12 lines of `-` before and `+` now. An entry
+  older than the newest 30, or first seen before v3.51.0, has no copy, and the notice says so.
+  `--details` reads the copies and writes nothing.
 - **History that disappears is said** (since v3.20.0, ZA-OPRAVYANE row 37). A logbook Baton had
   seen that is gone, a folder gone with it, or a logbook holding fewer entries than last time (the
   newest one deleted used to count as a change at the top, the work recorded; now it does not) --
@@ -1051,8 +1084,15 @@ base64 characters count. How to use it and what it exposes: [the README](../READ
 page's **Shared tasks** card. `create` makes `<task root>/.shared/<slug>/<logbook>` (the root and the
 logbook name from `baton.page.conf.json`, which SessionStart writes, unless `BATON_HOME` is set), a
 random 128-bit task ID, and a row in `shared/registry.json` beside the identity folder: the title, the
-friend (who must be `mutual` in `friends.json`), and the paths of the logbook and of `<task>.jsonl`. The
+friend (who must be `mutual` or, since v3.51.0, `accepted-by-me` in `friends.json`: see below), and the paths of the logbook and of `<task>.jsonl`. The
 dotted folder keeps every hook's scan (`task_folders()`, `touched()`, Stop) off it.
+
+`accepted-by-me` counts as a friend for shared tasks since v3.51.0 (row 239, 02.12.2026): on the copy
+path the side that accepted never learns that its reply arrived, so it stayed `accepted-by-me` and
+could neither start nor pull a shared task. It trusted the key by its own decision, so `create`,
+`pull`, `write` and its own box accept it; the other side's box still checks its own list. When
+that friend's box serves a pull -- which it does only for a friend it has -- the status becomes
+`mutual`.
 
 An entry is `{"m": <canonical JSON>, "s": <ssh-keygen -Y sign -n baton-shared over m>}`; `m` is
 `json.dumps(sort_keys, compact separators, ensure_ascii)` of exactly `v, kind "shared-entry", task,
@@ -1068,12 +1108,12 @@ per author, 128 KiB a request):
 - `POST /box/v1/shared/pull {id, pub, time, nonce, sig, since}`: `sig` over
   `baton-shared-pull\n<id>\n<box's own ID>\n<time>\n<nonce>\n`, in the `baton-shared` namespace;
   the time within 300 s, each nonce once; `pub` must be the key `friends.json` holds for `id` as a
-  mutual friend. The answer: for every task in the registry whose member is `id`, its entries from
+  friend (`mutual` or `accepted-by-me`). The answer: for every task in the registry whose member is `id`, its entries from
   `since[task]` on (at most 512 KiB, `more` when cut). Tasks are found in the registry by ID; no path
   is ever built from the request.
 - `POST /box/v1/shared/write {entry}`: refused, each with its own word in `why`, when it is not an
   entry (`shape`), names no task started here (`task`), its author is not the task's member
-  (`member`) or no longer a mutual friend (`friend`), hands the turn to a non-member (`turn`), its
+  (`member`) or no longer a friend (`friend`), hands the turn to a non-member (`turn`), its
   signature does not verify against the key in `friends.json` (`signature`), its `seq` was used
   (`replayed`) or skips one (`gap`), or its `prev` is not the hash of the task's last entry (`stale`).
   The signature is checked before the task's lock (`baton_entry._lock` on `<task>.jsonl`); under it the
@@ -1095,6 +1135,11 @@ pulls and signs again, up to 8 times; when no box answers it exits 1 with "...'s
 closed, or not on this network" and keeps nothing to send later. A refusal is said in this tool's own
 words, chosen by `why`; nothing else the box says is printed. In a task started here the owner's
 `write` reads, signs and appends under the task's lock.
+
+`write TASK -` reads the text from stdin as UTF-8 bytes (since v3.51.0, row 240). Text that is not
+UTF-8, or that holds three or more "?"/U+FFFD and more of them than letters, is refused before
+it is signed, with exit 1: Windows PowerShell 5.1 pipes in `$OutputEncoding`, US-ASCII by default,
+so Cyrillic arrives as `?` bytes, and a signed entry cannot be corrected later.
 
 SessionStart's `shared_notice()` reads the registry and `friends.json` and says, per task, the first
 6 characters of its ID, the friend's nickname and ID, how many entries are new, how many did not check,

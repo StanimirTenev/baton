@@ -185,7 +185,7 @@ def test_a_broken_turn_record_does_not_crash_the_doctor(tmp_path):
 
 # Core stage 5 (2026-11-14): the line was written by four copies of the same function, in
 # batch, prompt, Stop and StopFailure. It is `turn` in hooks/_baton.py now.
-HOOKS_THAT_TURN = ("baton_batch", "baton_prompt", "baton_stop", "baton_stop_failure")
+HOOKS_THAT_TURN = ("baton_batch", "baton_prompt", "baton_stop", "baton_stop_failure", "baton_precompact")
 
 
 def _module(path, name):

@@ -41,16 +41,13 @@ def _run(tmp_path, state=None):
 def test_after_an_update_the_agent_is_told_what_is_new(tmp_path):
     ctx = _run(tmp_path, {"seen_version": "3.11.0"})
     assert f"updated from v3.11.0 to v{NOW}" in ctx
-    assert "`tools/baton_demo.py`" in ctx   # a lead
-    for lead in ("`tools/baton_lint.py`: every check in one command.",
-                 "A pinned test run that disagreed is on the board.",
-                 "A logbook that is not valid UTF-8 no longer crashes Stop.",
-                 "A Stop crash is said in the same turn.",
-                 "After compaction, only this session's work and its transcript.",
-                 "The hand-back numbers add up.",
-                 "\"Where it works\" says how each host was checked.",
-                 "Under Gemini: the transcript is read, the idle hook is gone.",
-                 "Not claimed:"):
+    assert "A moved `done_when` is said." in ctx   # a lead
+    for lead in ("A file newer than the last entry is named on the task's line.",
+                 "An older entry edited is said with what it said before.",
+                 "Before a compaction, the summary is told what to keep.",
+                 "Shared tasks on Windows: the key, the copy path and PowerShell.",
+                 "A Baton section without its end marker is said.",
+                 "README: Antigravity CLI, and AGENTS.md."):
         assert lead in ctx, lead                    # each lead whole: a bold cut by a line break is lost
     assert f"releases/tag/v{NOW}" in ctx
     assert "once" in ctx
@@ -74,7 +71,7 @@ def test_a_fresh_install_is_not_told_it_was_updated(tmp_path):
 
 def test_the_notes_come_from_the_changelog_section_of_this_version():
     leads = hook.release_leads(NOW)
-    assert leads and leads[0].startswith("`tools/baton_demo.py`")
+    assert leads and leads[0] == "A moved `done_when` is said."
     assert all(len(x) < 200 for x in leads)
     assert hook.release_leads("0.0.1") == []
 

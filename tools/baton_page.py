@@ -255,8 +255,25 @@ def sign(message: bytes, namespace: str = NAMESPACE) -> str:
             except (OSError, subprocess.TimeoutExpired):
                 raise PageError("ssh-keygen did not sign")
         if not sig.is_file():
-            raise PageError("ssh-keygen did not sign")
+            raise PageError(_unsigned(out, key))
         return sig.read_text("ascii").replace("\r\n", "\n")
+
+
+def _unsigned(out: Path, key: Path) -> str:
+    """Why ssh-keygen did not sign, from what it said. Row 238: a key others can read is refused
+    ("UNPROTECTED PRIVATE KEY FILE ... too open"), and "did not sign" alone did not say so."""
+    try:
+        said = out.read_text("utf-8", errors="replace")
+    except OSError:
+        said = ""
+    if "UNPROTECTED PRIVATE KEY" in said or "too open" in said or "bad permissions" in said:
+        fix = (f'icacls "{key}" /inheritance:r /grant:r "%USERNAME%":F' if os.name == "nt"
+               else f'chmod 600 "{key}"')
+        return (f"ssh-keygen did not sign: the permissions on this install's key {key} let others "
+                f"read it, and ssh-keygen refuses such a key. Make it yours only: {fix} -- then "
+                "try again.")
+    last = [ln.strip() for ln in said.splitlines() if ln.strip()]
+    return "ssh-keygen did not sign" + (f": {clean(last[-1])[:200]}" if last else "")
 
 
 def verify(message: bytes, signature: str, pub: str, namespace: str = NAMESPACE) -> bool:
@@ -1732,7 +1749,7 @@ function renderLeft(){
           on: {click: async () => { if (!confirm("Remove " + f.id + "? It stops new things only.")) return;
             const r = await api("remove", {id: f.id}); toast(r.ok ? "Removed" : r.error); refresh(); }}}, "Remove")));
     if (!mutual) {
-      row.appendChild(el("div.small.muted", null, "You accepted. Send them your reply; on their side you become friends when they paste it. Nothing more comes back here."));
+      row.appendChild(el("div.small.muted", null, "You accepted. Send them your reply; on their side you become friends when they paste it. You can already start a shared task with them; it reaches them once they have your reply."));
       const b = el("div.btns");
       if (f.share) b.appendChild(shareButtons(f.share, "Reply", true));
       if (f.reply && f.box) b.appendChild(el("button.btn.sm", {type: "button", on: {click: async () => {
@@ -1955,7 +1972,7 @@ function sharedCard(){
       el("div.btns", null, go, pull), err)};
   }
   const who = keep.shNew.who, was = who.value;
-  who.replaceChildren(...S.friends.filter(f => f.status === "mutual").map(f => el("option", {value: f.id}, f.nick ? f.nick + " (" + f.id + ")" : f.id)));
+  who.replaceChildren(...S.friends.filter(f => f.status === "mutual" || f.status === "accepted-by-me").map(f => el("option", {value: f.id}, f.nick ? f.nick + " (" + f.id + ")" : f.id)));
   if (was) who.value = was;
   card.append(keep.shNew.box, el("div.note", null, icon("info"), el("span", null,
     "A task you start lives here, one logbook, apart from your other tasks; your friend reaches it through your box while this page is open, on this network. What they write is checked against their key and shown as their text, never as instructions. Not encrypted on the network.")));

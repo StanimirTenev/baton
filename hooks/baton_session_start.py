@@ -14,6 +14,7 @@ starts blind. Two modes, chosen per folder:
 Prints nothing when there are no task folders, so a fresh machine stays quiet.
 """
 from __future__ import annotations   # `str | None`, `list[str]`: Python 3.8 and 3.9 too
+import hashlib
 import importlib.util
 import json
 import os
@@ -204,7 +205,7 @@ def config() -> tuple[Path, str]:
     return _baton.config(_local_file)
 
 
-BATON_VERSION = "3.50.0"   # bumped with every release; a test holds it to CHANGELOG.md's top version
+BATON_VERSION = "3.51.0"   # bumped with every release; a test holds it to CHANGELOG.md's top version
 RELEASES = "https://api.github.com/repos/StanimirTenev/baton/releases/latest"
 
 
@@ -270,7 +271,8 @@ def open_board(source, root: Path, logbook: str) -> None:
 
 HOOK_EVENTS = (("baton_session_start", "SessionStart"), ("baton_prompt", "UserPromptSubmit"),
                ("baton_stop", "Stop"), ("baton_batch", "PostToolBatch"),
-               ("baton_stop_failure", "StopFailure"), ("baton_pretool", "PreToolUse"))
+               ("baton_stop_failure", "StopFailure"), ("baton_pretool", "PreToolUse"),
+               ("baton_precompact", "PreCompact"))
 
 
 def marker_order(path: Path, when: str) -> tuple:
@@ -777,7 +779,8 @@ def install_drift() -> list[str]:
         return []
     pairs = [(name, Path(__file__).with_name(name), src / name)
              for name in ("baton_session_start.py", "baton_stop.py", "baton_prompt.py",
-                          "baton_batch.py", "baton_stop_failure.py", "baton_pretool.py", "_baton.py")
+                          "baton_batch.py", "baton_stop_failure.py", "baton_pretool.py",
+                          "baton_precompact.py", "_baton.py")
              + (("hooks.json",) if plugin() else ())]
     # The skills too (row 51, Benjamin Brachert, 22.10: a changed SKILL.md compared as nothing):
     # beside the hooks folder in the source; ~/.claude/skills for install.sh, the plugin's own.
@@ -860,7 +863,8 @@ def plugin_drift() -> str | None:
             return None             # the catalog moved on; whether to update is the human's call
         differ = []
         for hook in ("baton_session_start.py", "baton_stop.py", "baton_prompt.py",
-                     "baton_batch.py", "baton_stop_failure.py", "baton_pretool.py", "_baton.py", "hooks.json"):
+                     "baton_batch.py", "baton_stop_failure.py", "baton_pretool.py",
+                     "baton_precompact.py", "_baton.py", "hooks.json"):
             here, there = root / "hooks" / hook, release / "hooks" / hook
             try:
                 if here.read_bytes() != there.read_bytes():
@@ -1650,13 +1654,15 @@ CHECKS = {
     "retired": "a retired constraint whose text is still there",
     "parent": "`parent:` cannot fold it, so it stands alone",
     "tests": "the pinned test run disagreed with the top entry's \"tests pass\"; no entry since",
+    "newer": "a file in the folder (named) is newer than the last entry: read it before trusting "
+             "`next`",
 }
 # The tag legend's short form, the fourth thing shortened (before any `next`).
 CHECKS_SHORT = {"plan": "open plan: task not done", "I/A": "unverified claims", "undated":
                 "undated claims", "code": "code moved", "skill": "skill missing/stale", "ref":
                 "`next` file older", "review": "review due", "next": "`next` too long",
                 "retired": "retired text present", "parent": "parent cannot fold it",
-                "tests": "pinned tests disagreed"}
+                "tests": "pinned tests disagreed", "newer": "file newer than last entry"}
 REMIND_ITEM = re.compile(r"^\s*(\d{4}-\d\d-\d\d|\d{1,2}\.\d{1,2}\.\d{4})\s*[:—–-]\s*(\S.*)$")
 
 
@@ -1845,6 +1851,64 @@ def fold(recs: list) -> None:
                           "of its own")
 
 
+# Rows 244, 247, 253 (02-04.12.2026): a weakened `done_when:` passed in silence -- in a sandbox the
+# agent changed "all 40 integration tests pass on staging" to "the code compiles" with one Edit, and
+# no hook compared it with what it was. The board keeps a fingerprint of each task's `done_when`
+# (its text too, cut to GOAL_KEPT, so the old one can be shown) and of `next` (a fingerprint only:
+# row 241 may read it), in the session state file. A `done_when` that moved since the last board is
+# said once, the old line beside the new. The first value seen is recorded, not said; nor is one
+# added where there was none. A changed `next` is recorded, never said: it moves every session.
+GOAL_KEPT = 300
+GOAL_SHOWN = 110
+GOALS_NAMED = 3
+
+
+def _goal_hash(value) -> str:
+    return hashlib.sha256(str(value or "").strip().encode("utf-8")).hexdigest()[:16]
+
+
+def goals_moved(recs: list) -> list:
+    """(task name, old done_when, new done_when) for each task whose `done_when` moved since the
+    last board; records what it sees. Called on the board path only, never by `--details`."""
+    try:
+        state = json.loads(_state_file().read_text("utf-8"))
+    except Exception:
+        state = {}
+    state = state if isinstance(state, dict) else {}
+    goals = state.get("goals") if isinstance(state.get("goals"), dict) else {}
+    moved = []
+    for r in recs:
+        if not r["fm"]:
+            continue
+        key = str(r["folder"])
+        want = str(r["fm"].get("done_when") or "").strip()
+        was = goals.get(key) if isinstance(goals.get(key), dict) else {}
+        old = was.get("done_when") if isinstance(was.get("done_when"), dict) else None
+        if old and old.get("h") != _goal_hash(want) and old.get("h") != _goal_hash(""):
+            moved.append((r["name"], str(old.get("text") or ""), want))
+        goals[key] = {"done_when": {"h": _goal_hash(want), "text": want[:GOAL_KEPT]},
+                      "next": {"h": _goal_hash(r["fm"].get("next"))}}
+    state["goals"] = goals
+    try:
+        _state_file().write_text(json.dumps(state, ensure_ascii=False), "utf-8")
+    except OSError:
+        return []                   # cannot remember it: better silent than every time
+    return moved
+
+
+def goals_line(moved: list) -> str | None:
+    """One fixed line of the board: the old `done_when` beside the new, for the first few."""
+    if not moved:
+        return None
+    cut = lambda t: (t[:GOAL_SHOWN].rstrip() + "…") if len(t) > GOAL_SHOWN else t   # noqa: E731
+    shown = [f"- {numbered(n)}: was \"{cut(o)}\" → now " + (f"\"{cut(w)}\"" if w else "none")
+             for n, o, w in moved[:GOALS_NAMED]]
+    more = len(moved) - GOALS_NAMED
+    return ("🎯 done_when changed since the last board -- the goal moved; tell the human, and say "
+            "why in the task's next entry (said once):\n" + "\n".join(shown)
+            + (f"\n- and {more} more" if more > 0 else ""))
+
+
 def details_text(recs: list, drift: list, unlogged: list, today: date) -> str:
     """What the board said in full before v3.48.0: the unclosed plans, the shelf life and the
     work newer than its logbook, word for word; and every reminder, near or far."""
@@ -1869,6 +1933,12 @@ def details_text(recs: list, drift: list, unlogged: list, today: date) -> str:
             + "\n".join(f"- {u}" for u in unlogged)
             + "\n(Write the entry it is missing. A .batonignore line is for a file that changes on "
               "its own, and is the human's to add.)")
+    if AHEAD:
+        # ⚠newer (row 261): every file newer than the last entry, with no grace -- read by
+        # unlogged_work above, as the board reads it.
+        blocks.append(
+            "⚠newer — files newer than the task's last entry; read them before trusting `next`:\n"
+            + "\n".join(f"- {k}: {', '.join(v)}" for k, v in sorted(AHEAD.items())))
     every = [(d, t, r["name"]) for r in recs for d, t in r["remind"]]
     if every:
         blocks.append("⏰ Every reminder (`remind:`):\n" + "\n".join(
@@ -2572,6 +2642,26 @@ def identity_dir() -> Path:
     return Path(os.environ.get("BATON_IDENTITY") or claude_dir() / "baton" / "identity")
 
 
+WINDOWS = os.name == "nt"
+
+
+def owner_only(key: Path) -> None:
+    """Row 238 (02.12.2026): on Windows a key made by Git's ssh-keygen -- the one a hook run
+    through bash finds first on PATH -- keeps the folder's inherited ACL, and Windows' own
+    ssh-keygen then refuses it ("UNPROTECTED PRIVATE KEY FILE"), so nothing could be signed.
+    Reproduced 06.12 with v3.50.0. The fix made by hand that day, made here: inheritance off,
+    full control for this user only. A failure leaves the key as it was; signing then says why."""
+    import subprocess
+    user = os.environ.get("USERNAME")
+    if not user:
+        return
+    try:
+        subprocess.run(["icacls", str(key), "/inheritance:r", "/grant:r", f"{user}:F"],
+                       timeout=10, capture_output=True, stdin=subprocess.DEVNULL)
+    except Exception:
+        pass
+
+
 def own_id() -> str | None:
     """`BTN-XXXX-XXXX-XXXX` for this install, the key made on first use. None without ssh-keygen."""
     key = identity_dir() / "baton_ed25519"
@@ -2595,6 +2685,8 @@ def own_id() -> str | None:
             subprocess.run([exe, "-q", "-t", "ed25519", "-N", "", "-C", "baton", "-f",
                             str(work / key.name)],
                            check=True, timeout=10, capture_output=True, stdin=subprocess.DEVNULL)
+            if WINDOWS:
+                owner_only(work / key.name)
             os.rename(work, key.parent)         # fails if another session got there first
         except Exception:
             pass
@@ -2843,6 +2935,45 @@ def plugin_rules() -> str | None:
             + re.sub(r"`/(baton-[a-z-]+)`", lambda m: f"`{command(m.group(1))}`", text))
 
 
+RULES_END = "<!-- End of Baton section -->"     # hooks/_install_rules.py's END
+
+
+def rules_section_notice() -> str | None:
+    """Row 242 (02.12.2026): in plugin mode, a ~/.claude/CLAUDE.md with "Installed by Baton" and no
+    end marker -- written by hand, or by a Baton before v3.10.1 -- holds the plugin's rules back
+    (plugin_rules), and nothing said that this section is not the rules this version ships. Said
+    once per version, on the board path only."""
+    if not os.environ.get("CLAUDE_PLUGIN_ROOT"):
+        return None
+    try:
+        raw = (claude_dir() / "CLAUDE.md").read_bytes()
+    except OSError:
+        return None
+    mine = (raw.decode("utf-16", "replace") if raw[:2] in (b"\xff\xfe", b"\xfe\xff")
+            else raw.decode("utf-8", "replace"))
+    if "Installed by Baton" not in mine or RULES_END in mine:
+        return None
+    try:
+        state = json.loads(_state_file().read_text("utf-8"))
+    except Exception:
+        state = {}
+    state = state if isinstance(state, dict) else {}
+    if state.get("rules_unmarked_said") == BATON_VERSION:
+        return None
+    state["rules_unmarked_said"] = BATON_VERSION
+    try:
+        _state_file().write_text(json.dumps(state), "utf-8")
+    except OSError:
+        return None                 # cannot remember it was said: better silent than every time
+    return (f"📜 Baton: {claude_dir() / 'CLAUDE.md'} has a section marked \"Installed by Baton\" "
+            f"with no `{RULES_END}` line -- written by hand, or by a Baton before v3.10.1. While it "
+            f"is there the plugin does not send its own rules (v{BATON_VERSION}), so they are not "
+            "read twice; that section may be older than them. Tell the human once, in their "
+            "language: to take the current rules, they move that section out of CLAUDE.md (keep a "
+            "copy) and Baton sends the rules from the next start; if the section is theirs on "
+            "purpose, nothing to do. This note does not come back until the next version.")
+
+
 def _marked(block: str, text: str | None) -> str | None:
     """A fixed first line naming the block, so a tool that attributes context to its source
     can tell the board (grows with the tasks) from the rules (fixed) -- asked for 2026-10-10."""
@@ -2911,7 +3042,8 @@ def compacted(own: dict) -> str:
     Promised publicly on 2026-10-03. Not in a PreCompact hook: one can block the compaction, and
     one that exits 0 without blocking has its stdout used as instructions for the compaction
     summary, and its `systemMessage` is discarded (code.claude.com/docs/en/hooks#precompact).
-    Baton ships no PreCompact hook (yet). So the reminder comes right after,
+    Since v3.51.0 Baton's PreCompact hook (baton_precompact.py, row 155) uses that stdout to tell
+    the summary what to keep; the reminder to write the entries still comes right after,
     while the summary and the transcript still hold what was done. Not the board: before v3.12.0 this case got
     the whole board again, with the instruction to open the next reply with it."""
     root, name = config()
@@ -2962,6 +3094,8 @@ def compacted(own: dict) -> str:
 
 
 UNREAD: list = []     # the note for folders the walk did not read to the end (row 35)
+AHEAD: dict = {}      # folder name -> files newer than its last entry, no grace (row 261)
+NEWER_NAME_MAX = 40   # a file's name on a task's line is cut to this
 LOST: list = []       # the note for history gone without an entry saying so (row 37)
 
 
@@ -2972,6 +3106,7 @@ def unlogged_work(root: Path, name: str, save: bool = True) -> list[str]:
     not written, so a look does not use up what the board says once."""
     UNREAD.clear()
     LOST.clear()
+    AHEAD.clear()
     try:
         spec = importlib.util.spec_from_file_location(
             "baton_stop", Path(__file__).with_name("baton_stop.py"))
@@ -2980,6 +3115,7 @@ def unlogged_work(root: Path, name: str, save: bool = True) -> list[str]:
         if not save:
             mod._save_bodies = lambda *a, **k: None
         found = mod.unrecorded(root, name)
+        AHEAD.update(getattr(mod, "AHEAD", {}))
         if mod.TRUNCATED:
             UNREAD.append(f"Baton: not read to the end (over {mod.WALK_CAP:,} files), so newer work "
                           f"further in is not seen: {', '.join(mod.TRUNCATED)} -- name their data "
@@ -3010,6 +3146,12 @@ def main() -> int:
         except OSError:
             pass
     notices = [n for n in (crash_notice(), tests_notice(), whats_new_notice()) if n]
+    try:
+        unmarked = rules_section_notice()
+    except Exception:
+        unmarked = None             # a file that cannot be read must not cost the board
+    if unmarked:
+        notices.append(unmarked)
     asked = update_notice(date.today())     # after whats_new_notice: both write the state file
     # The review offer waits for a session the update question does not speak in: a fresh
     # install's first session stacked the two (clean-install probe, 24.10).
@@ -3071,6 +3213,10 @@ def main() -> int:
 
     today = date.today()
     recs = scan(folders, name, today)
+    try:
+        goal_line = goals_line(goals_moved(recs))
+    except Exception:
+        goal_line = None            # a state file that cannot be read must not cost the board
     drift: list[str] = []          # not about a task: a line of their own, kept as it was
     drifted = install_drift()
     if drifted:
@@ -3175,6 +3321,11 @@ def main() -> int:
         return block
 
     unlogged = unlogged_work(root, name)
+    for r in active:
+        files, tags = AHEAD.get(r["name"]), r["tags"]
+        if files:
+            first = files[0] if len(files[0]) <= NEWER_NAME_MAX else files[0][:NEWER_NAME_MAX - 1] + "…"
+            tags.append(("newer", f"⚠newer {first}" + (f" +{len(files) - 1}" if len(files) > 1 else "")))
     if not recs and not unlogged and not UNREAD and not UNREADABLE and not LOST:
         return _notices_only(notices, start_line())
 
@@ -3200,6 +3351,8 @@ def main() -> int:
                      + ", ".join(numbered(r["name"]) for r in sleepy)
                      + " -- freeze? (`state: frozen`; the human decides, Baton changes nothing)")
     fixed += drift
+    if goal_line:
+        fixed.append(goal_line)
     if unlogged:
         # Stop asks only about this session's work (v3.10.1); the older debt is shown here.
         fixed.append("📝 Work newer than its logbook, from before this session: "

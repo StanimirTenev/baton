@@ -9,3 +9,6 @@
 📝 Work newer than its logbook, from before this session:
 - zeta-work (newest: draft.md)
 (Write the entry it is missing. A .batonignore line is for a file that changes on its own, and is the human's to add.)
+
+⚠newer — files newer than the task's last entry; read them before trusting `next`:
+- zeta-work: draft.md

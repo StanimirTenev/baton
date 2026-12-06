@@ -121,6 +121,7 @@ if ($DryRun) {
     Copy-Item (Join-Path $Repo "hooks\baton_prompt.py") $HookDir -Force
     Copy-Item (Join-Path $Repo "hooks\baton_batch.py") $HookDir -Force
     Copy-Item (Join-Path $Repo "hooks\baton_stop_failure.py") $HookDir -Force
+    Copy-Item (Join-Path $Repo "hooks\baton_precompact.py") $HookDir -Force
     Copy-Item (Join-Path $Repo "hooks\_baton.py") $HookDir -Force
     Copy-Item (Join-Path $Repo "hooks\baton_pretool.py") $HookDir -Force
     New-Item -ItemType Directory -Force -Path (Join-Path $HookDir "lang") | Out-Null

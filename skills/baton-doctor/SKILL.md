@@ -49,7 +49,8 @@ check below.
 - **✅ Running** — say when SessionStart last ran. A hook marked ⏳ not yet is one whose moment
   has not come yet (Stop needs a finished turn, PostToolBatch a tool call) -- not a failure, so
   do not report it as one. If it is still ⏳ after a turn with tool calls, it is failing.
-  StopFailure runs only when a turn ends on an API error, so ⏳ there is the usual state.
+  StopFailure runs only when a turn ends on an API error, and PreCompact (since v3.51.0) only when
+  the context is compacted, so ⏳ there is the usual state.
 - **⚠️ A turn with no end seen** (since v3.24.0) — in a recent session the last message or tool
   call has no Stop or StopFailure after it. Say it as the question it is: Stop does not run when
   the human interrupts a turn or closes the session mid-turn. Only if it shows after turns that
