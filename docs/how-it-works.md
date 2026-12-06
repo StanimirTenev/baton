@@ -1096,6 +1096,11 @@ closed, or not on this network" and keeps nothing to send later. A refusal is sa
 words, chosen by `why`; nothing else the box says is printed. In a task started here the owner's
 `write` reads, signs and appends under the task's lock.
 
+`write TASK -` reads the text from stdin as UTF-8 bytes (since v3.51.0, row 240). Text that is not
+UTF-8, or that holds three or more "?"/U+FFFD and more of them than letters, is refused before
+it is signed, with exit 1: Windows PowerShell 5.1 pipes in `$OutputEncoding`, US-ASCII by default,
+so Cyrillic arrives as `?` bytes, and a signed entry cannot be corrected later.
+
 SessionStart's `shared_notice()` reads the registry and `friends.json` and says, per task, the first
 6 characters of its ID, the friend's nickname and ID, how many entries are new, how many did not check,
 and whether it is this install's turn: never a title or an entry. `read` (and the page's **Read**)

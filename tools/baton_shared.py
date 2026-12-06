@@ -872,6 +872,27 @@ def _utf8_console() -> None:
             pass
 
 
+def stdin_text() -> str:
+    """The entry piped on stdin, as UTF-8 bytes. Row 240 (02.12.2026): Windows PowerShell 5.1
+    pipes in $OutputEncoding, US-ASCII by default, so Cyrillic arrives as "?" bytes already and a
+    signed entry cannot be corrected after. Text that is not UTF-8, or mostly "?", is refused
+    before anything is signed."""
+    raw = sys.stdin.buffer.read() if hasattr(sys.stdin, "buffer") else sys.stdin.read().encode("utf-8")
+    fix = ("Pipe it as UTF-8: in PowerShell, run `$OutputEncoding = [Console]::OutputEncoding = [Text.UTF8Encoding]::new()` "
+           "first, or pass the text as an argument instead of \"-\". Nothing was written.")
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        raise SharedError("the text on stdin is not UTF-8, so its letters would be stored wrong. " + fix)
+    marks = text.count("?") + text.count("\ufffd")
+    letters = sum(1 for c in text if c.isalpha())
+    if marks >= 3 and marks > letters:
+        raise SharedError(f"the text on stdin is mostly \"?\" ({marks} of them, {letters} letters): "
+                          "the shell turned letters it could not encode into \"?\" before Baton "
+                          "got them. " + fix)
+    return text
+
+
 def main(argv=None) -> int:
     # Windows with a cp1251/cp1252 console or a pipe (how an agent runs it) cannot encode ✓ and
     # crashed `read` (two-machine test, 24.11.2026).
@@ -923,7 +944,7 @@ def main(argv=None) -> int:
             sys.stdout.flush()
             mark_read(args.task)
         elif args.cmd == "write":
-            text = sys.stdin.read() if args.text == "-" else args.text
+            text = stdin_text() if args.text == "-" else args.text
             print(write(args.task, text, args.title, args.turn, args.at))
         else:
             p.print_help()
