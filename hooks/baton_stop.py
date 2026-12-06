@@ -325,7 +325,14 @@ def _save_texts(path: Path, texts: dict) -> None:
         import zlib
         with os.fdopen(os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "wb") as fh:
             fh.write(zlib.compress(json.dumps(texts, ensure_ascii=False).encode("utf-8"), 6))
-        os.replace(tmp, path)
+        for attempt in range(REPLACE_TRIES):          # as _save_bodies: a reader on Windows
+            try:
+                os.replace(tmp, path)
+                return
+            except PermissionError:
+                if attempt == REPLACE_TRIES - 1:
+                    raise
+                time.sleep(0.05)
     finally:
         try:
             tmp.unlink()

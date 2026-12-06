@@ -70,7 +70,7 @@ def test_a_replace_windows_refuses_for_a_moment_is_retried(tmp_path, monkeypatch
         real(src, dst)
     monkeypatch.setattr(bs.os, "replace", busy_once)
     bs.unrecorded(tasks, "LOGBOOK.md")
-    assert len(calls) == 2
+    assert len([c for c in calls if str(c) == str(path)]) == 2    # v3.51.0 also replaces its copies file
     assert str(tasks / "a") in json.loads(path.read_text("utf-8"))
 
 

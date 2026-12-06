@@ -164,6 +164,8 @@ def test_the_board_names_undated_claims(tmp_path):
     folder.mkdir(parents=True)
     (folder / "LOGBOOK.md").write_text("---\nstate: active\nturn: us\nnext: x\n---\n", "utf-8")
     (folder / "FAKTI.md").write_text("| c | s |\n|---|---|\n| no date | А |\n", "utf-8")
+    old = os.stat(folder / "LOGBOOK.md").st_mtime - 60    # not newer than the logbook: no ⚠newer (row 261)
+    os.utime(folder / "FAKTI.md", (old, old))
     env = {k: v for k, v in os.environ.items()
            if not k.startswith(("CLAUDE_PLUGIN", "CLAUDE_CONFIG_DIR", "BATON_HOME"))}
     env.update(BATON_HOME=str(tmp_path / "tasks"), BATON_LOGBOOK="LOGBOOK.md",
