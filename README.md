@@ -383,6 +383,8 @@ says when a recorded entry changed or is gone; you decide, with `tools/baton_led
 and `ack`. On by default; `"ledger": false` in `baton.local.json` turns it off. **On this machine
 it shows a careless edit, not a deliberate one**: the agent runs as you and can rewrite the
 ledger or run `ack` itself, unless a copy is pushed to a remote that refuses a rewritten history.
+Since v3.51.0 Stop also keeps a copy of the newest 30 entries of each logbook, so when an older
+entry is edited its notice shows what the entry said before, not only that it changed.
 All of it: [the ledger](docs/how-it-works.md#the-ledger-an-older-entry-edited-is-seen).
 
 ## Show the screen: a recording into the task folder

@@ -290,6 +290,49 @@ def _body(text: str) -> str:
     return text
 
 
+def _entry_texts(body: str) -> dict:
+    """Entry hash (as _entries makes it) -> the entry's text, for the newest TEXTS_KEPT."""
+    parts = [p.rstrip() for p in re.split(r"(?m)^(?=## )", body) if p.startswith("## ")]
+    return {hashlib.sha1(p.encode("utf-8")).hexdigest()[:12]: p[:TEXT_MAX] for p in parts[:TEXTS_KEPT]}
+
+
+def _was(old: list, new: list, kept: dict, texts: dict) -> list:
+    """A short diff of the first older entry whose text changed: matched from the bottom, as the
+    entries below the newest stay in place when one is edited. [] when no copy was kept."""
+    import difflib
+    for a, b in zip(reversed(old), reversed(new)):
+        if a != b:
+            if a not in kept or b not in texts:
+                return ["(no copy of its earlier text was kept: older than the newest "
+                        f"{TEXTS_KEPT} entries, or seen first before v3.51.0)"]
+            lines = [ln for ln in difflib.unified_diff(kept[a].splitlines(), texts[b].splitlines(),
+                                                       lineterm="", n=0)
+                     if not ln.startswith(("---", "+++", "@@"))]
+            return lines[:DIFF_LINES] + ([f"... {len(lines) - DIFF_LINES} more lines"]
+                                         if len(lines) > DIFF_LINES else [])
+    return []
+
+
+def _texts_path() -> Path:
+    p = _bodies_path()
+    return p.with_name(p.stem + ".texts.z")
+
+
+def _save_texts(path: Path, texts: dict) -> None:
+    """Written whole and 0600, as the session files are (row 53): it holds the entries' text."""
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    try:
+        import zlib
+        with os.fdopen(os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "wb") as fh:
+            fh.write(zlib.compress(json.dumps(texts, ensure_ascii=False).encode("utf-8"), 6))
+        os.replace(tmp, path)
+    finally:
+        try:
+            tmp.unlink()
+        except OSError:
+            pass
+
+
 def _entries(body: str) -> list[str]:
     """A short hash of each `## ` entry, newest first as they stand in the file."""
     return [hashlib.sha1(part.rstrip().encode("utf-8")).hexdigest()[:12]
@@ -305,6 +348,16 @@ def _at_the_top(old: list, new: list) -> bool:
 
 
 REWRITTEN: list = []      # folders whose older entries changed during this run
+# Row 252 (04.12.2026): the memory held a hash of each entry and never its text, so an older entry
+# edited was said to have changed, not what it had said. A copy of each entry's text is kept from
+# the first time Stop sees it -- the newest TEXTS_KEPT of a logbook, each cut to TEXT_MAX -- in
+# `<memory>.texts.z` (zlib-compressed JSON, 0600, written only when it changed), and the notice
+# shows the difference. On the maintainer's 75 task folders: 2.2 MB as JSON.
+TEXTS_KEPT = 30
+TEXT_MAX = 4000
+DIFF_LINES = 12
+TEXTS: dict = {}          # folder path -> {entry hash: text}, loaded and saved by unrecorded()
+WAS: dict = {}            # folder name -> the lines of a diff of the older entry that changed
 GREW: list = []           # folders that gained an entry since the last look (row 27)
 TOPPED: list = []         # folders whose body changed at the top since the last look
 TRUNCATED: list = []      # folders not read to the end: over WALK_CAP work files (row 35)
@@ -336,6 +389,9 @@ def recorded_time(folder: Path, logbook: Path, bodies: dict) -> float:
     entries = _entries(body)
     key = str(folder)
     seen = bodies.get(key)
+    kept = TEXTS.get(key) if isinstance(TEXTS.get(key), dict) else {}
+    texts = _entry_texts(body)
+    TEXTS[key] = {**{h: t for h, t in kept.items() if h in texts}, **texts}
     if seen and seen[0] == digest:
         if len(seen) < 3:
             seen.append(entries)
@@ -351,6 +407,7 @@ def recorded_time(folder: Path, logbook: Path, bodies: dict) -> float:
     if old and entries and (old == entries or not _at_the_top(old, entries)):
         if old != entries:
             REWRITTEN.append(folder.name)
+            WAS[folder.name] = _was(old, entries, kept, texts)
         bodies[key] = [digest, seen[1], entries]
         return min(mtime, seen[1])
     if old and len(entries) > len(old):
@@ -550,6 +607,15 @@ def unrecorded(root: Path, name: str, since: float | None = None,
     LOST.clear()
     FORGOT.clear()
     path = _bodies_path()
+    WAS.clear()
+    TEXTS.clear()
+    try:
+        import zlib
+        loaded = json.loads(zlib.decompress(_texts_path().read_bytes()).decode("utf-8"))
+        TEXTS.update(loaded if isinstance(loaded, dict) else {})
+    except Exception:
+        pass
+    texts_before = json.dumps(TEXTS, sort_keys=True)
     try:
         bodies = json.loads(path.read_text("utf-8"))
     except Exception:
@@ -614,6 +680,12 @@ def unrecorded(root: Path, name: str, since: float | None = None,
         _save_bodies(path, bodies)
     except Exception:
         pass          # memory is a courtesy; without it the file time is used, as before
+    try:
+        keep = {k: v for k, v in TEXTS.items() if k in bodies}
+        if _save_bodies is _SAVE_BODIES and json.dumps(keep, sort_keys=True) != texts_before:
+            _save_texts(_texts_path(), keep)      # `--details` replaces _save_bodies: a look saves nothing
+    except Exception:
+        pass
     return out
 
 
@@ -640,6 +712,9 @@ def _save_bodies(path: Path, bodies: dict) -> None:
             tmp.unlink()
         except OSError:
             pass      # replaced: it is gone
+
+
+_SAVE_BODIES = _save_bodies
 
 
 # A task worked in now whose header does not say when it is finished (2026-09-28: a
@@ -2520,7 +2595,9 @@ def main() -> int:
             f"Baton: an older entry changed in the {name} of " + ", ".join(rewritten) + " -- "
             "not a new entry at the top. A logbook is a record and does not get edited, so this "
             "does not count as recording the work. If something in it was wrong, leave it and add "
-            "a new entry at the top that says what changed and why. (Said once.)")
+            "a new entry at the top that says what changed and why. (Said once.)"
+            + "".join(f"\n\nWhat changed in {f} (- before, + now):\n" + "\n".join(WAS[f])
+                      for f in rewritten if WAS.get(f)))
         _remember(session, _already_asked(session) | {f"rewrite:{f}" for f in rewritten})
     # UTF-8, not \\uXXXX, and as bytes: a cp1252 pipe on Windows cannot raise (v3.12.0).
     sys.stdout.buffer.write(json.dumps({"decision": "block", "reason": "\n\n".join(parts),
