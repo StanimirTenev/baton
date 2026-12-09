@@ -23,7 +23,7 @@ into your language, every group and every line. The hook does not know your lang
 What the agent gets:
 
 ```
-[baton:board v3.51.1]
+[baton:board v3.52.0]
 Baton — the tasks in /home/you/tasks, by whose move it is, then priority:
 
 ⏰ Reminders (within 14 days, or past):
@@ -186,7 +186,8 @@ disagrees, could not say, or follows edited test files is said; a plain pass is 
 and not said. Once per entry, one run at a time per folder. The verdict is
 **what the runner printed, then its exit code** (since v3.23.0, ZA-OPRAVYANE rows 74, 75; it was
 the exit code alone): **no tests ran** when the output says so -- pytest's "no tests ran"
-(`-k` that matches nothing), unittest's "NO TESTS RAN" / "Ran 0 tests", jest's "No tests found",
+(`-k` that matches nothing), pytest's summary of "N deselected" alone (every test deselected; exit
+5; since v3.52.0), unittest's "NO TESTS RAN" / "Ran 0 tests", jest's "No tests found",
 vitest's "No test files found", and `go test` when every package is `[no test files]` or
 `[no tests to run]` -- whatever the code (`go test` exits 0 there, jest 1); otherwise 0 passed,
 any other code failed; over the budget, timed out (the process group is killed); a `cwd` that is
@@ -200,7 +201,10 @@ skipped or xfailed". Both are said as "could not say", not as caught. The first 
 compare with: a skip is said, a test deleted before it is not seen. And **test files saved since
 the session began** in the pin's folder (`test_*.py`, `*_test.py`, `*_test.go`, `conftest.py`,
 `*.test.js`, `*.spec.ts`...) are named beside the result (row 52, after Martin Gonella): a pass
-after the expected value was rewritten shows the tests as they now stand, not the claim. The record
+after the expected value was rewritten shows the tests as they now stand, not the claim. Since
+v3.52.0 (row 278) a run that failed last time and passes now, with such files saved, says it in the
+verdict itself: "passed, after test_export.py changed (the last run failed)", said as "could not
+say". A test edited may be a test fixed; Baton does not decide which. The record
 (`baton.tests.<folder>.json`) keeps the command, the folder it ran in, the exit code, the
 duration and the last line it printed. The next Stop says the result beside the claim, once, in a
 message the agent does not write; if the session ended first, the next SessionStart puts it on the
@@ -393,6 +397,14 @@ counted). A removed `done_when` is said too. The first value seen is recorded an
 one added where there was none; quoting and the Bulgarian key are read as the same value. `next`
 changes every session and is never said: only its fingerprint is kept (row 241 may read it).
 `--details` and the reminder after a compaction neither record nor use the notice up.
+
+**The goal moved in the turn that calls the work done** (since v3.52.0, row 274). The board's line
+reaches the agent, and the human only if the agent passes it on. When the entry written in a turn
+says the work is done -- the header's `state` is finished, done or closed, or the entry's heading
+has a word for done (done, finished, complete, shipped, ready, готов, завърш, приключ) -- and that
+task's `done_when` differs from the one the last board recorded, Stop shows the human both lines
+(`systemMessage`), without a block. Once a session per task and goal. A goal moved without "done"
+is left to the board.
 
 ## Skills a task needs
 
@@ -627,6 +639,12 @@ exception's class, nothing else (no message, no path). The doctor marks that hoo
 exits 1, and the next SessionStart tells the agent to say it in one line. A hook still never breaks
 the session: it exits 0 either way, which is why this is the only place a crash shows.
 
+**A run that got no event is shown, not a ✅** (since v3.52.0, row 275). An empty stdin (an EAGAIN on
+the read, a broken pipe), text that is not JSON, or JSON that is not an object: every hook exited 0
+and wrote its heartbeat as on a run that checked and passed. It still exits 0 and blocks nothing,
+but its heartbeat now ends in `empty`, and the doctor shows ⚠️ "on an EMPTY event ... its check did
+not happen". Only the last run of each hook is shown this way.
+
 **A run killed from outside is shown too** (since v3.21.0, ZA-OPRAVYANE row 41). A hook killed at
 Claude Code's time limit (20 s; PostToolBatch 10 s as a plugin) -- SIGTERM, then SIGKILL -- wrote neither file,
 and the doctor showed ✅ from the run before. Now each run writes `baton.beat.<hook>.started.<pid>`
@@ -665,6 +683,20 @@ in another window: since v3.40.0 UserPromptSubmit's line carries `pid=` of the C
 left alone. **Not seen:** a turn cut off in the last two minutes (the doctor's grace), and turns
 under Codex and Gemini.
 
+**Why it was cut off, when Claude Code says** (since v3.52.0, row 276). Claude Code 2.1.335 added an
+`Interrupt` hook event (its changelog: it "fires when a turn is interrupted and says whether a
+person, another session or the system stopped it"). Its input, as the 2.1.337 schema has it:
+`source` (user, session or system), `reason` (stop, permission_denied, rewind or other) and, where
+known, `via` (terminal or client); its output is ignored. The plugin registers it to
+`baton_stop_failure.py`, which adds one line to `baton.turns/<session>`: `Interrupt
+user/stop/terminal`, any other value written as `other`. It is not an end: the turn still had no
+Stop. The line above then says who stopped it and why ("stopped by the human at the terminal (Esc or
+Ctrl+C)", "...: a permission was denied"), and the doctor says it beside the open turn. Without the
+event -- an older Claude Code, a turn ended by closing the terminal, the script install (an unknown
+event in `settings.json` makes Claude Code 2.1.333 print an error at every start, so `install.sh`
+does not register it) -- both are as before. Checked against the event's schema in the 2.1.337
+build; not yet seen in a live session.
+
 **A turn that ended on an API error leaves a stub** (since v3.40.0, ZA-OPRAVYANE row 186).
 StopFailure writes `## <now> — turn ended on <error>` into the logbook of the task the turn worked
 on, with the files written in that turn, through `tools/baton_entry.py` -- only when the turn ties
@@ -682,7 +714,10 @@ trace. Since v3.50.0 a fourth number, **turn ended without the second Stop**: a 
 after its hand-back (by the human, or by an API error) never reached the pass that counts it, so the
 three did not add up -- one short on this machine (row 228). The
 next Stop counts it, and handed back = recorded after + passed + that one, for what is counted from
-then on.
+then on. Since v3.52.0 (row 270, a question in X: "does the hand-back count drop over time, or stay
+flat?") each count is also kept under the day it happened (`days`, a year of days at most), and the
+doctor adds them up by ISO week, the last twelve weeks. The totals from before have no dates and
+are not spread over weeks.
 
 And since v3.20.0, for lesson L2, how often its note was **shown** (it is said at most once every
 30 minutes, and counted every time the situation arises: `fired`), and how often a shown note was
