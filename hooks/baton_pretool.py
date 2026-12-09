@@ -176,6 +176,56 @@ def own_hooks_note(tool: str, ti: dict) -> str | None:
             "it, and tell the human before it is made.")
 
 
+# Row 280 (Alex Kostyniuk, 08.12: nested AGENTS.md load only on a Read, and are missed for new files
+# and edits made without one). Baton pointed at a task's logbook only when the human's message named
+# the task. At the first Write, Edit or MultiEdit into a task folder in a session, when the session's
+# transcript shows no read of that task's logbook, the logbook is named. Once per folder and
+# session, kept with the session's state; not for the logbook itself; not for Bash.
+def _local_file(name: str) -> Path:
+    data = os.environ.get("CLAUDE_PLUGIN_DATA")
+    return Path(data) / name if data else Path(__file__).with_name(name)
+
+
+def logbook_pointer(event: dict, ti: dict) -> str | None:
+    path, session = ti.get("file_path"), re.sub(r"[^\w-]", "", str(event.get("session_id") or ""))[:80]
+    transcript = event.get("transcript_path")
+    if not (isinstance(path, str) and path and session and isinstance(transcript, str)):
+        return None
+    root, name = _baton.config(_local_file)
+    try:
+        rel = Path(os.path.expanduser(path)).resolve().relative_to(root.resolve())
+    except (OSError, ValueError):
+        return None
+    if len(rel.parts) < 2 or rel.parts[0].startswith(".") or rel.parts[1:] == (name,):
+        return None
+    folder = root / rel.parts[0]
+    book = folder / name
+    if not book.is_file():
+        return None
+    state = Path(os.environ.get("BATON_STATE_DIR") or _local_file("sessions")) / f"baton-pointed-{session}.json"
+    try:
+        done = set(json.loads(state.read_text("utf-8")))
+    except Exception:
+        done = set()
+    if folder.name in done:
+        return None
+    try:
+        state.parent.mkdir(parents=True, exist_ok=True)
+        state.write_text(json.dumps(sorted(done | {folder.name})), "utf-8")
+    except OSError:
+        return None               # cannot remember it: better silent than at every write
+    try:
+        with open(transcript, encoding="utf-8", errors="replace") as fh:
+            said = fh.read()
+    except OSError:
+        return None
+    if json.dumps(str(book))[1:-1] in said or json.dumps(str(book.resolve()))[1:-1] in said:
+        return None               # the session has its path in it already: read, or named
+    return (f"Baton: this writes into the task {folder.name}, and this session has not read its "
+            f"logbook ({book}). Read the top entry first: what was decided and what is open "
+            "may change this write. (Said once per task and session.)")
+
+
 def main() -> int:
     try:
         event = json.load(sys.stdin)
@@ -191,6 +241,11 @@ def main() -> int:
         return 0
     ti = event.get("tool_input") or {}
     own = own_hooks_note(tool, ti) if isinstance(ti, dict) else None
+    if not own and tool in WRITERS and isinstance(ti, dict):
+        try:
+            own = logbook_pointer(event, ti)
+        except Exception:
+            own = None        # a pointer that cannot be worked out must not cost the call
     if own:
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse",
                                                  "additionalContext": own}}))
