@@ -97,6 +97,11 @@ def _beat(crash: BaseException | None = None) -> None:
         _HEARTBEAT.beat(crash)
 
 
+def _empty() -> None:
+    if _HEARTBEAT is not None:
+        _HEARTBEAT.empty()
+
+
 def _ss():
     spec = importlib.util.spec_from_file_location(
         "baton_session_start", Path(__file__).with_name("baton_session_start.py"))
@@ -135,16 +140,127 @@ def count_skill(name: object) -> None:
         pass                          # counting is a courtesy; never a reason to fail the call
 
 
+# Row 279 (Abdullah Abo-Sido, 04.12: "deny edits ... to the hook itself"): an edit of the running
+# hooks was seen only at the next session start (install_drift / plugin_drift). Said before the
+# write now, as L1 is: a Write, Edit or MultiEdit of a file in the folder these hooks run from, or a
+# Bash call that writes there (a redirect into it, sed -i, tee, rm, truncate, a Python write, or a
+# copy or move whose target is in it). A note, never a block: the human may have asked for it.
+_SHELL_WRITES = re.compile(r"\bsed\s+(?:-\w+\s+)*-i|\btee\b|\brm\b|\btruncate\b|\.write(?:_text|_bytes)?\(")
+
+
+def _hook_code(name: str) -> bool:
+    """A file of the hooks' code, not Baton's settings or state kept beside them by install.sh
+    (baton.local.json, baton.state.json, sessions/...): `*.py`, hooks.json, run.sh, lang/."""
+    return name.endswith(".py") or name in ("hooks.json", "run.sh", "lang")
+
+
+def own_hooks_note(tool: str, ti: dict) -> str | None:
+    here = Path(__file__).resolve().parent
+    name = None
+    if tool in WRITERS:
+        path = ti.get("file_path")
+        if isinstance(path, str) and path:
+            target = Path(os.path.expanduser(path))
+            try:
+                target = target.resolve()
+            except OSError:
+                pass
+            if target.parent == here and _hook_code(target.name):
+                name = target.name
+            elif target.parent == here / "lang":
+                name = "lang/" + target.name
+    elif tool == "Bash" and isinstance(ti.get("command"), str):
+        cmd, at = ti["command"], re.escape(str(here))
+        if str(here) in cmd and (re.search(r">>?\s*['\"]?" + at, cmd) or _SHELL_WRITES.search(cmd)
+                                 or re.search(r"\b(?:cp|mv|install|ln)\b[^;&|]*\s['\"]?" + at
+                                              + r"[^\s;&|]*['\"]?\s*(?:$|[;&|])", cmd)):
+            found = re.search(at + r"[/\\]([\w.-]+)", cmd)
+            name = found.group(1) if found and _hook_code(found.group(1)) else None
+    if name is None:
+        return None
+    return (f"Baton: this call changes Baton's own hooks -- {name} in {here}, the copy that runs. "
+            "A change there works at once, shows as a difference from the source at the next "
+            "session start, and is gone at the next update. Make it only if the human asked for "
+            "it, and tell the human before it is made.")
+
+
+# Row 280 (Alex Kostyniuk, 08.12: nested AGENTS.md load only on a Read, and are missed for new files
+# and edits made without one). Baton pointed at a task's logbook only when the human's message named
+# the task. At the first Write, Edit or MultiEdit into a task folder in a session, when the session's
+# transcript shows no read of that task's logbook, the logbook is named. Once per folder and
+# session, kept with the session's state; not for the logbook itself; not for Bash.
+def _local_file(name: str) -> Path:
+    data = os.environ.get("CLAUDE_PLUGIN_DATA")
+    return Path(data) / name if data else Path(__file__).with_name(name)
+
+
+def logbook_pointer(event: dict, ti: dict) -> str | None:
+    path, session = ti.get("file_path"), re.sub(r"[^\w-]", "", str(event.get("session_id") or ""))[:80]
+    transcript = event.get("transcript_path")
+    if not (isinstance(path, str) and path and session and isinstance(transcript, str)):
+        return None
+    root, name = _baton.config(_local_file)
+    try:
+        rel = Path(os.path.expanduser(path)).resolve().relative_to(root.resolve())
+    except (OSError, ValueError):
+        return None
+    if len(rel.parts) < 2 or rel.parts[0].startswith(".") or rel.parts[1:] == (name,):
+        return None
+    folder = root / rel.parts[0]
+    book = folder / name
+    if not book.is_file():
+        return None
+    state = Path(os.environ.get("BATON_STATE_DIR") or _local_file("sessions")) / f"baton-pointed-{session}.json"
+    try:
+        done = set(json.loads(state.read_text("utf-8")))
+    except Exception:
+        done = set()
+    if folder.name in done:
+        return None
+    try:
+        state.parent.mkdir(parents=True, exist_ok=True)
+        fd = os.open(str(state), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)   # task names: 0600
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:                           # (row 53)
+            fh.write(json.dumps(sorted(done | {folder.name})))
+        os.chmod(state, 0o600)
+    except OSError:
+        return None               # cannot remember it: better silent than at every write
+    try:
+        with open(transcript, encoding="utf-8", errors="replace") as fh:
+            said = fh.read()
+    except OSError:
+        return None
+    if json.dumps(str(book))[1:-1] in said or json.dumps(str(book.resolve()))[1:-1] in said:
+        return None               # the session has its path in it already: read, or named
+    return (f"Baton: this writes into the task {folder.name}, and this session has not read its "
+            f"logbook ({book}). Read the top entry first: what was decided and what is open "
+            "may change this write. (Said once per task and session.)")
+
+
 def main() -> int:
     try:
         event = json.load(sys.stdin)
     except Exception:
+        _empty()                          # row 275: a run that saw no event is said as such
+        return 0
+    if not isinstance(event, dict):
+        _empty()
         return 0
     tool = event.get("tool_name") or ""
     if tool == "Skill":
         count_skill((event.get("tool_input") or {}).get("skill"))
         return 0
     ti = event.get("tool_input") or {}
+    own = own_hooks_note(tool, ti) if isinstance(ti, dict) else None
+    if not own and tool in WRITERS and isinstance(ti, dict):
+        try:
+            own = logbook_pointer(event, ti)
+        except Exception:
+            own = None        # a pointer that cannot be worked out must not cost the call
+    if own:
+        print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse",
+                                                 "additionalContext": own}}))
+        return 0
     # Codex edits files with apply_patch: no file_path, the patch text in `command` (live probe,
     # 14.11, Codex CLI 0.169.0 -- L1 said nothing there). Its paths and `+` lines are read per
     # file. Only when host() says Codex: any other host keeps what it had.

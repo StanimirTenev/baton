@@ -1443,7 +1443,10 @@ def pinned_runs(root: Path, name: str, since: float | None, session: str,
 # whose path held "pytest" was "no tests ran". Now the output is read: pytest, unittest, jest and
 # vitest say it in a line; go says it per package, so only when no package ran a test.
 TAIL_BYTES = 64 * 1024
-_NO_TESTS = re.compile(r"(?im)\bno tests ran\b|^Ran 0 tests\b|\bNo tests? (?:files )?found\b")
+# Row 277: pytest with every test deselected (`-k` matching none) exits 5 with a summary of
+# "N deselected" alone -- nothing ran, nothing failed.
+_NO_TESTS = re.compile(r"(?im)\bno tests ran\b|^Ran 0 tests\b|\bNo tests? (?:files )?found\b"
+                       r"|^=*\s*\d+ deselected in [\d.]+s\b")
 _GO_NONE = re.compile(r"(?m)^(?:\?\s+\S+\s+\[no test files\]|ok\s+\S+.*\[no tests to run\])\s*$")
 _GO_RAN = re.compile(r"(?m)^(?:ok|FAIL|---)\s(?!.*\[no tests to run\])")
 
@@ -1537,6 +1540,7 @@ def run_tests(folder_arg: str) -> int:
         rec = {}
     log = path.with_suffix(".log")
     last = rec.get("counts") if rec.get("command") == pin["command"] else None
+    before = rec.get("verdict") if rec.get("command") == pin["command"] else None
     rec.update({"name": folder.name, "folder": str(folder), **pin,
                 "started": rec.get("started") or datetime.now().isoformat()})
     t0, code, verdict = time.time(), None, None
@@ -1585,6 +1589,13 @@ def run_tests(folder_arg: str) -> int:
             rec["tests_edited"] = edited_tests(Path(pin["cwd"]), rec["since"])
         except Exception:
             pass
+    # Row 278 (Gustavo Figueiredo, 03.12: "the agent 'fixes' a red test by changing the test"):
+    # a run that failed last time and passes now, with test files saved since the session began,
+    # says so in the verdict itself -- not only beside it. A test edited may be a test fixed.
+    edited = rec.get("tests_edited") or []
+    if verdict.startswith("passed") and before == "failed" and edited:
+        verdict += (", after " + ", ".join(edited[:3]) + (", ..." if len(edited) > 3 else "")
+                    + " changed (the last run failed)")
     rec.update({"state": "done", "finished": datetime.now().isoformat(),
                 "seconds": round(time.time() - t0, 1), "exit": None if verdict == "timed out"
                 else code, "verdict": verdict, "line": line, "log": str(log), "reported": False})
@@ -1969,19 +1980,65 @@ def _remember(session: str, asked: set) -> None:
 # handed back and then let through with `stop_hook_active` left no trace. Three numbers, kept
 # with the lessons: entries the agent wrote unasked; turns handed back for unrecorded work; and
 # of those, recorded on the second try or passed without an entry. /baton-doctor shows them.
+# Row 270 (Pavel Veselov in X, 06.12: "does the hand-back count drop over time, or stay flat?"):
+# the totals could not say. Since v3.52.0 each count is also kept under its day, `days`, a year of
+# days at most; the doctor adds them up by week.
+DAYS_KEPT = 366
+
+
 def _count(**kinds) -> None:
     try:
         ss = _ss()
         state = ss.lessons_load()
         rec = state.setdefault("handback", {})
+        days = rec.get("days") if isinstance(rec.get("days"), dict) else {}
+        today = days.setdefault(datetime.now().date().isoformat(), {})
         for kind, n in kinds.items():
             if n:
                 rec[kind] = rec.get(kind, 0) + n
+                today[kind] = today.get(kind, 0) + n
         if any(kinds.values()):
+            rec["days"] = {d: days[d] for d in sorted(days)[-DAYS_KEPT:] if days[d]}
             rec.setdefault("since", datetime.now().isoformat(timespec="minutes"))
             ss.lessons_save(state)
     except Exception:
         pass          # counting is a courtesy; never a reason to fail the session
+
+
+# Row 274 (Karthikeyan Subramanian, LinkedIn 08.12): a moved `done_when` went only to the next
+# board, for the agent to pass on. When the entry written in this turn says the work is done and
+# the goal moved since the board SessionStart recorded, the human sees both lines now, from Stop,
+# without a block. "Says done": the header's state is finished/done/closed, or the new entry's
+# heading has a word for done. Once a session per folder and goal.
+GOAL_SAID = 160
+_DONE_WORD = re.compile(r"(?i)\b(?:done|finished|complete[d]?|shipped|ready)\b|готов|завърш|приключ")
+
+
+def goal_moved_at_done(root: Path, name: str, asked: set) -> list:
+    """(folder, old done_when, new done_when, new hash) for the folders written in this turn."""
+    ss = _ss()
+    try:
+        goals = json.loads(ss._state_file().read_text("utf-8")).get("goals") or {}
+    except Exception:
+        return []
+    out = []
+    for f in sorted(set(TOPPED)):
+        was = goals.get(str(root / f)) if isinstance(goals.get(str(root / f)), dict) else {}
+        old = was.get("done_when") if isinstance(was.get("done_when"), dict) else None
+        if not old:
+            continue
+        text = (root / f / name).read_text("utf-8-sig", errors="replace")
+        fm = _parser()(text)
+        want = str(fm.get("done_when") or "").strip()
+        h = ss._goal_hash(want)
+        if old.get("h") in (h, ss._goal_hash("")) or f"goal:{f}:{h}" in asked:
+            continue
+        top = top_entry(text)
+        if not (str(fm.get("state") or "") in ("finished", "done", "closed")
+                or (top and _DONE_WORD.search(top[0]))):
+            continue
+        out.append((f, " ".join(str(old.get("text") or "").split()), " ".join(want.split()), h))
+    return out
 
 
 HANDED_BACK_AGAIN = "handback:2"     # in the session's asked set: this turn's second is spent
@@ -2260,6 +2317,7 @@ def main() -> int:
     # Broken JSON, `[]`, `null`: no payload, not a crash (row 67) -- and no run (row 70). Read as
     # `{}` it had no session start, so every folder's old debt was handed back to this turn.
     if not isinstance(payload, dict):
+        _empty()                          # row 275: a run that saw no event is said as such
         return 0
     global HOST
     HOST = _baton.host(payload, os.environ)
@@ -2456,6 +2514,17 @@ def main() -> int:
     if LOST or FORGOT:    # row 37: to the human, once (the memory has moved on); never a hand-back
         note = {"systemMessage": " ".join(filter(None, (note.get("systemMessage"),
                                                          lost_note(LOST, FORGOT))))}
+    try:
+        moved = goal_moved_at_done(root, name, asked)
+    except Exception:
+        moved = []            # a check that cannot read must not cost the session
+    if moved:
+        tested.append("Baton: the work is called done, and the goal it is judged by moved since "
+                      "the session's board -- " + "; ".join(
+                          f"{f}: done_when was \"{o[:GOAL_SAID]}\", now "
+                          + (f"\"{w[:GOAL_SAID]}\"" if w else "none") for f, o, w, _ in moved)
+                      + ". Check the work against the old line too before accepting it.")
+        _remember(session, _already_asked(session) | {f"goal:{f}:{h}" for f, _, _, h in moved})
     if tested:
         note = {"systemMessage": " ".join(filter(None, (note.get("systemMessage"), *tested)))}
     if (not stale and not open_ended and not ahead and not typed and not thin and not claims
@@ -2630,6 +2699,11 @@ def _start() -> None:
 def _beat(crash: BaseException | None = None) -> None:
     if _HEARTBEAT is not None:
         _HEARTBEAT.beat(crash)
+
+
+def _empty() -> None:
+    if _HEARTBEAT is not None:
+        _HEARTBEAT.empty()
 
 
 

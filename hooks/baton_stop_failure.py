@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Baton -- StopFailure hook: a beat for a turn that ended on an API error.
+"""Baton -- StopFailure hook: a beat for a turn that ended on an API error. Also the Interrupt hook
+(Claude Code 2.1.335+, row 276): one turn line saying who cut the turn off and why, nothing else.
 
 Claude Code runs StopFailure instead of Stop "when the turn ends due to an API error" -- rate_limit,
 overloaded, server_error and the rest (code.claude.com/docs/en/hooks, read 23.10.2026). Without it
@@ -24,11 +25,18 @@ def _turn(event: str, session: object, extra: str = "") -> None:
 
 def main() -> int:
     try:
-        payload = json.loads(sys.stdin.buffer.read().decode("utf-8", "replace") or "{}")
+        raw = sys.stdin.buffer.read().decode("utf-8", "replace")
+        payload = json.loads(raw or "{}")
     except Exception:
+        _empty()                          # row 275: a run that saw no event is said as such
         return 0
-    if not isinstance(payload, dict):     # `[]`, `null`: no payload, not a crash (row 67)
+    if not isinstance(payload, dict) or not raw.strip():   # `[]`, `null`: not a crash (row 67)
+        _empty()
+    if not isinstance(payload, dict):
         return 0
+    if payload.get("hook_event_name") == "Interrupt":
+        _turn("Interrupt", payload.get("session_id"), interrupt_token(payload))
+        return 0              # a cut-off turn, not an API error: no StopFailure line, no stub
     # `error` is the documented field; a payload without it is still a turn that failed.
     error = re.sub(r"[^\w]", "", str(payload.get("error") or ""))[:40] or "unknown"
     _turn("StopFailure", payload.get("session_id"), error)
@@ -37,6 +45,21 @@ def main() -> int:
     except Exception:
         pass                  # the beat is written; a stub that cannot be is no reason to fail
     return 0
+
+
+# Row 276: the `Interrupt` event (Claude Code 2.1.335+) runs this hook too. Its fields, as the
+# 2.1.337 schema has them: `source` user|session|system, `reason` stop|permission_denied|rewind|
+# other, `via` terminal|client (optional). Kept as one token, `source/reason[/via]`; anything else
+# is `other`, never the text that came.
+_SOURCES = ("user", "session", "system")
+_REASONS = ("stop", "permission_denied", "rewind", "other")
+
+
+def interrupt_token(payload: dict) -> str:
+    source = payload.get("source") if payload.get("source") in _SOURCES else "other"
+    reason = payload.get("reason") if payload.get("reason") in _REASONS else "other"
+    via = payload.get("via") if payload.get("via") in ("terminal", "client") else ""
+    return "/".join(x for x in (source, reason, via) if x)
 
 
 def _module(path: Path, name: str):
@@ -117,6 +140,11 @@ def _start() -> None:
 def _beat(crash: BaseException | None = None) -> None:
     if _HEARTBEAT is not None:
         _HEARTBEAT.beat(crash)
+
+
+def _empty() -> None:
+    if _HEARTBEAT is not None:
+        _HEARTBEAT.empty()
 
 
 

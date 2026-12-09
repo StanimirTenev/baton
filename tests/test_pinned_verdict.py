@@ -194,3 +194,58 @@ def test_a_failing_run_that_quotes_no_tests_ran_is_failed(tmp_path):
             "============================== 1 failed in 0.12s ===============================")
     rec = _run(tmp_path, _prints(text, 1), tmp_path)
     assert rec["verdict"] == "failed", rec
+
+
+@pytest.mark.parametrize("quiet", [True, False], ids=["-q", "plain"])
+def test_pytest_with_every_test_deselected_is_no_tests_ran(tmp_path, quiet):
+    """Row 277 (the probe for Kathan Jain, 08.12): `pytest -k nothing_matches` exits 5 with
+    "N deselected" and was recorded "failed". Nothing failed and nothing ran."""
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    (proj / "test_x.py").write_text("def test_a():\n    assert 1\n", "utf-8")
+    cmd = f"{PY} -m pytest -p no:cacheprovider -k nothing_matches" + (" -q" if quiet else "")
+    rec = _run(tmp_path, cmd, proj)
+    assert rec["exit"] == 5 and rec["verdict"] == "no tests ran", rec
+
+
+def test_some_deselected_and_some_run_is_judged_by_its_code(tmp_path):
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    (proj / "test_x.py").write_text("def test_a():\n    assert 0\n\ndef test_b():\n    assert 1\n",
+                                    "utf-8")
+    rec = _run(tmp_path, f"{PY} -m pytest -p no:cacheprovider -q -k test_a", proj)
+    assert rec["verdict"] == "failed", rec
+
+
+# -- row 278: a red run turned green by editing a test says so in the verdict ---------------------
+
+def test_a_failure_turned_pass_after_a_test_was_edited_says_so_in_the_verdict(tmp_path):
+    """Row 278 (Gustavo Figueiredo in Kathan Jain's thread, 03.12: "the agent 'fixes' a red test by
+    changing the test. Do your hooks catch that?"). The probe on 3.51.1: the expected value
+    rewritten -> verdict 'passed', tests_edited ['test_export.py'] -- the file was said only beside
+    it. Now the verdict itself says it when the last run of the same command failed."""
+    import time
+    repo = _repo(tmp_path, BROKEN)
+    old = time.time() - 3600
+    for f in repo.iterdir():
+        os.utime(f, (old, old))
+    data = tmp_path / "data"
+    data.mkdir()
+    (data / "baton.tests.svc.json").write_text(json.dumps(
+        {"since": time.time() - 600, "entry": "## 2026-12-08 09:00 — x", "command": PYTEST}), "utf-8")
+    assert _run(tmp_path, PYTEST, repo)["verdict"] == "failed"
+    (repo / "test_export.py").write_text("def test_export():\n    assert 'tz' in 'naive date tz'\n", "utf-8")
+    rec = _run(tmp_path, PYTEST, repo)
+    assert rec["verdict"] == "passed, after test_export.py changed (the last run failed)", rec
+
+
+def test_a_pass_after_a_pass_with_an_edited_test_stays_passed(tmp_path):
+    import time
+    repo = _repo(tmp_path, None)
+    data = tmp_path / "data"
+    data.mkdir()
+    (data / "baton.tests.svc.json").write_text(json.dumps(
+        {"since": time.time() - 600, "entry": "## 2026-12-08 09:00 — x", "command": PYTEST}), "utf-8")
+    assert _run(tmp_path, PYTEST, repo)["verdict"] == "passed"
+    (repo / "test_new.py").write_text(GOOD, "utf-8")
+    assert _run(tmp_path, PYTEST, repo)["verdict"] == "passed"

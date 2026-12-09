@@ -88,6 +88,8 @@ or that it crashed.
 
 ## News
 
+- **2026-12-09, v3.52.0** -- the hand-backs by week, why a turn was cut off (Claude Code's new `Interrupt` event), a shared copy says whether it reaches the owner's signed end, a hook run that got no event is shown, a goal moved at "done" goes to you, notes before a write to Baton's own hooks and into an unread task.
+
 - **2026-12-06, v3.51.1** -- on Windows a key made before 3.51 is repaired when it signs (owner-only with `icacls`), and tried again.
 - **2026-12-06, v3.51.0** -- a moved `done_when` is said with the old beside the new, a file newer than the last entry is named on the task's line (`⚠newer`), an edited entry shows what it said, a PreCompact hook tells the summary what to keep, shared tasks fixed on Windows.
 - **2026-12-02, v3.50.0** -- a demo with no key (`tools/baton_demo.py`), every check in one command (`tools/baton_lint.py`), a failed pinned test run on the board (`⚠tests`), "Where it works" says how each host was checked.
@@ -346,6 +348,11 @@ The page has the same: **Shared tasks** lists them with their counts, and **Read
   new and whose turn it is. A friend's task is never put in your task root: your Baton keeps a read
   copy beside its state (`~/.claude/baton/shared/`). Write to a shared task only with the tool or the
   page, never by editing its logbook: an entry that is not signed is not in the chain your friend gets.
+- **Where it ends** (since v3.52.0). A copy cut after an earlier entry still checked entry by entry.
+  Now the owner's Baton signs, at each pull, how many entries the task has and the hash of the last,
+  for that pull alone; `pull`, `list` and `read` say whether your copy is **whole** or **NOT whole**.
+  It compares your copy with what the owner's Baton said at that pull; it does not prove a copy whole
+  on its own. A friend whose Baton is older than 3.52.0 sends no end, and that is said.
 - **Who can read and write.** Only the friend you named, while both sides still have each other as
   friends (Remove stops them at once; what they already pulled stays with them). Two people per task:
   no groups. Only plain text entries of up to 4,000 characters, with an optional one-line title and a
@@ -547,11 +554,17 @@ second waiter from removing the lock the first has just taken).
 - when a message names a task: which task, the date of its last entry, its next step, since v3.51.0
   the files in its folder newer than that entry (their names), and that the logbook is to be read first;
 - before a write: a note when a new or changed logbook heading carries a typed hour, with the
-  path of `tools/baton_entry.py`. It never allows or blocks a tool call;
+  path of `tools/baton_entry.py`; since v3.52.0 a note when the write changes Baton's own running
+  hooks, and, at the first Write or Edit into a task folder whose logbook the session has not read,
+  that logbook's path (once per task and session). It never allows or blocks a tool call;
 - after a batch of tool calls: a note when a read came back empty or failed, and the line
   written to `.baton-outside.md`;
 - at the end of a turn: the turn is handed back when work is newer than the logbook, or when much
-  was said since the last entry;
+  was said since the last entry; since v3.52.0, when the entry says the work is done and the task's
+  `done_when` moved since the last board, both lines go to you, without a block;
+- when a turn is interrupted (the `Interrupt` event of Claude Code 2.1.335 and later; plugin install
+  only, since v3.52.0): who stopped it and why, one word each, in `baton.turns/`, for the next
+  session's "cut off" line. Nothing is shown;
 - before a compaction (PreCompact, since v3.51.0): instructions for the compaction summary -- keep
   the plan, the decisions and who made them, what is open -- and the names of the task folders
   holding this session's work that their logbook does not record yet. Under 10,000 characters,

@@ -16,7 +16,7 @@ from __future__ import annotations
 import json
 import os
 import sys
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 
 HOOKS = (
@@ -53,9 +53,17 @@ def folder() -> Path:
 
 def last_run(where: Path, stem: str) -> datetime | None:
     try:
-        return datetime.fromisoformat((where / f"baton.beat.{stem}").read_text("utf-8").strip())
-    except (OSError, ValueError):
+        return datetime.fromisoformat((where / f"baton.beat.{stem}").read_text("utf-8").split()[0])
+    except (OSError, ValueError, IndexError):
         return None
+
+
+def was_empty(where: Path, stem: str) -> bool:
+    """Row 275: the hook's last finished run got no event it could read (`<time> empty`)."""
+    try:
+        return (where / f"baton.beat.{stem}").read_text("utf-8").split()[1:] == ["empty"]
+    except OSError:
+        return False
 
 
 def crashed(where: Path, stem: str) -> tuple[datetime, str] | None:
@@ -113,6 +121,51 @@ def stopped(where: Path, stem: str) -> tuple | None:
 # hour after the clocks go back (row 64, 25.10.2026).
 TURN_OPEN, TURN_END = ("UserPromptSubmit", "PostToolBatch"), ("Stop", "StopFailure")
 TURN_GRACE = 120          # seconds: a turn this young may still be going
+# Row 276: Claude Code 2.1.335 added an `Interrupt` hook event; its input says who stopped the turn
+# and why (the 2.1.337 schema: `source`, `reason`, optional `via`). StopFailure's hook writes it to
+# the turn line as one token, `source/reason[/via]`. It is not an end: the turn was still cut off,
+# with no Stop -- but now it is known why.
+WHO = {"user": "stopped by the human", "session": "stopped by another session's Claude",
+       "system": "stopped by Claude Code itself (a permission hook, a plugin, a permission check "
+                 "or a service)"}
+WHY = {"stop": "", "permission_denied": "a permission was denied", "rewind":
+       "a return to an earlier message", "other": ""}
+
+
+def cut_reason(token: str) -> str:
+    """The words for an Interrupt's `source/reason[/via]`, or "" when it says nothing known."""
+    parts = (token or "").split("/")
+    source, reason = parts[0], parts[1] if len(parts) > 1 else ""
+    via = parts[2] if len(parts) > 2 else ""
+    if source not in WHO:
+        return ""
+    said = WHO[source]
+    if source == "user" and via == "terminal":
+        said += " at the terminal"
+    elif via == "client":
+        said += " through a client (an app, the SDK or a service)"
+    if reason == "stop" and source == "user" and via == "terminal":
+        said += " (Esc or Ctrl+C)"
+    if WHY.get(reason):
+        said += ": " + WHY[reason]
+    return said
+
+
+def interrupted_why(where: Path, session: str) -> str:
+    """The Interrupt recorded after the session's last activity, in words; "" when there is none."""
+    try:
+        lines = (where / "baton.turns" / session).read_text("utf-8", "replace").splitlines()
+    except OSError:
+        return ""
+    why = ""
+    for line in lines:
+        parts = line.split(" ")
+        event = parts[1] if len(parts) > 1 else ""
+        if event in TURN_OPEN or event in TURN_END:
+            why = ""
+        elif event == "Interrupt":
+            why = cut_reason(parts[2] if len(parts) > 2 else "")
+    return why
 TURN_SESSIONS, TURN_DAYS = 20, 7
 
 
@@ -197,7 +250,31 @@ def handback(where: Path) -> str | None:
             f"{rec.get('passed', 0)}, turn ended without the second Stop: {rec.get('unresolved', 0)}."
             "\n   (Counted by folder, not by turn. Stop hands a turn back at "
             "most twice (since v3.29.0); \"passed\" is a folder still without an entry after that. "
-            "The last is a turn interrupted after its hand-back, counted since v3.50.0.)")
+            "The last is a turn interrupted after its hand-back, counted since v3.50.0.)"
+            + "\n   " + by_week(rec.get("days")))
+
+
+def by_week(days) -> str:
+    """Row 270: the counts by ISO week, from the per-day record Stop keeps since v3.52.0. The
+    totals before it are not spread over weeks: they have no dates."""
+    weeks: dict = {}
+    for day, counts in (days.items() if isinstance(days, dict) else ()):
+        try:
+            y, w, _ = date.fromisoformat(day).isocalendar()
+        except (TypeError, ValueError):
+            continue
+        if not isinstance(counts, dict):
+            continue
+        acc = weeks.setdefault(f"{y}-W{w:02d}", {})
+        for k, n in counts.items():
+            if isinstance(n, int):
+                acc[k] = acc.get(k, 0) + n
+    if not weeks:
+        return "By week: none counted yet (counted by day since v3.52.0)."
+    return ("By week (counted by day since v3.52.0) -- " + "; ".join(
+        f"{w}: handed back {c.get('handed_back', 0)} (recorded after {c.get('recorded_after', 0)}, "
+        f"passed {c.get('passed', 0)}), written unasked {c.get('unasked', 0)}"
+        for w, c in sorted(weeks.items())[-12:]) + ".")
 
 
 def lesson_l2(where: Path) -> str | None:
@@ -396,6 +473,10 @@ def main() -> int:
             last = f"{t:%Y-%m-%d %H:%M}" if t else "never"
             mark, state = "❌", (f"CRASHED {c:%Y-%m-%d %H:%M} ({ago(c, now)}): {kind}; "
                                  f"last finished {last}")
+        elif t and was_empty(where, stem):
+            mark, state = "⚠️", (f"last finished {t:%Y-%m-%d %H:%M} ({ago(t, now)}) on an EMPTY "
+                                 "event (nothing on stdin, or not JSON): it did not see what "
+                                 "happened, so its check did not happen")
         elif t:
             mark, state = "✅", f"last finished {t:%Y-%m-%d %H:%M} ({ago(t, now)})"
         elif started:
@@ -419,7 +500,9 @@ def main() -> int:
             print(f"⚠️  A turn with no end seen, in {len(open_)} of the last {judged} sessions: its "
                   "last activity\n   has no Stop or StopFailure after it.")
             for s, event, t in open_:
-                print(f"     {s[:8]}  {event} at {t:%Y-%m-%d %H:%M} ({ago(t, now)})")
+                why = interrupted_why(where, s)
+                print(f"     {s[:8]}  {event} at {t:%Y-%m-%d %H:%M} ({ago(t, now)})"
+                      + (f" -- {why} (Interrupt event)" if why else ""))
             if errors:
                 print(f"   Ended on an API error (StopFailure) instead: {errors}.")
             print("   A question, not a failure: Stop does not run when the human interrupts a "

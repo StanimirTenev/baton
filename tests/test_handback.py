@@ -244,3 +244,47 @@ def test_an_interrupted_hand_back_is_counted_so_the_numbers_add_up(tmp_path):
                                 + c.get("unresolved", 0)), c
     doctor = subprocess.run([sys.executable, str(DOCTOR)], capture_output=True, text=True, env=env)
     assert "ended without the second Stop: 1" in doctor.stdout, doctor.stdout
+
+
+def test_each_hand_back_and_entry_is_dated_by_day(tmp_path):
+    """ZA-OPRAVYANE row 270 (Pavel Veselov in X, 06.12: "does the hand-back count drop over time,
+    or stay flat?"). The counts were totals only, so nothing could answer it. Since v3.52.0 every
+    count is also kept under the day it happened, and the doctor shows them by week."""
+    env, folder, book, tr = _setup(tmp_path)
+    _work(folder)
+    assert _stop(env, tr).get("decision") == "block"
+    _entry(book, "written after the hand-back")
+    _stop(env, tr, active=True)
+    days = _counts(env).get("days")
+    assert isinstance(days, dict), _counts(env)
+    today = datetime.now().date().isoformat()
+    assert days.get(today) == {"handed_back": 1, "recorded_after": 1}, days
+
+
+def test_doctor_shows_the_hand_backs_by_week(tmp_path):
+    env, folder, book, tr = _setup(tmp_path)
+    state = Path(env["BATON_LESSONS_STATE"])
+    state.parent.mkdir(parents=True, exist_ok=True)
+    state.write_text(json.dumps({"handback": {
+        "since": "2026-11-01T10:00", "handed_back": 9, "unasked": 4, "recorded_after": 5,
+        "passed": 1, "days": {
+            "2026-11-29": {"handed_back": 4, "recorded_after": 3, "passed": 1},   # W48 (Sunday)
+            "2026-11-30": {"handed_back": 1, "unasked": 1},                       # W49 (Monday)
+            "2026-12-07": {"handed_back": 1, "recorded_after": 1, "unasked": 3},  # W50
+        }}}), "utf-8")
+    out = subprocess.run([sys.executable, str(DOCTOR)], capture_output=True, text=True, env=env)
+    assert "By week" in out.stdout, out.stdout
+    assert "2026-W48: handed back 4 (recorded after 3, passed 1), written unasked 0" in out.stdout, out.stdout
+    assert "2026-W49: handed back 1 (recorded after 0, passed 0), written unasked 1" in out.stdout, out.stdout
+    assert "2026-W50: handed back 1 (recorded after 1, passed 0), written unasked 3" in out.stdout, out.stdout
+    assert "since v3.52.0" in out.stdout, "the series starts at the release, not at `since`"
+
+
+def test_doctor_without_days_says_there_is_no_series_yet(tmp_path):
+    env, folder, book, tr = _setup(tmp_path)
+    state = Path(env["BATON_LESSONS_STATE"])
+    state.parent.mkdir(parents=True, exist_ok=True)
+    state.write_text(json.dumps({"handback": {"since": "2026-11-01T10:00", "handed_back": 2}}),
+                     "utf-8")
+    out = subprocess.run([sys.executable, str(DOCTOR)], capture_output=True, text=True, env=env)
+    assert "handed back: 2" in out.stdout and "By week: none counted yet" in out.stdout, out.stdout

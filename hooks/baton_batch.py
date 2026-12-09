@@ -314,8 +314,10 @@ def main() -> int:
     try:
         payload = json.load(sys.stdin)
     except Exception:
+        _empty()                          # row 275: a run that saw no event is said as such
         return 0
     if not isinstance(payload, dict):     # `[]`, `null`: no payload, not a crash (row 67)
+        _empty()
         return 0
     _turn("PostToolBatch", payload.get("session_id"))
     calls = payload.get("tool_calls")
@@ -400,6 +402,11 @@ def _start() -> None:
 def _beat(crash: BaseException | None = None) -> None:
     if _HEARTBEAT is not None:
         _HEARTBEAT.beat(crash)
+
+
+def _empty() -> None:
+    if _HEARTBEAT is not None:
+        _HEARTBEAT.empty()
 
 
 

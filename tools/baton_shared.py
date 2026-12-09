@@ -433,6 +433,63 @@ class Seen:
             return True
 
 
+# Row 272 (Tim Zlomke, 07.12): "a valid hash chain can end at an earlier entry and still verify". A
+# copy cut after entry 2 of 3 passed every check: nothing said there was a 3. Since v3.52.0 the
+# owner's box signs where the task ends -- how many entries, the hash of the last -- for this pull
+# (the asker's ID and the nonce of its proof), so an end from an earlier pull does not check. The
+# friend's Baton compares it with its copy once the answer is whole. It says the copy matches the
+# end the owner's Baton signed at that pull; it proves nothing about the copy on its own, and a box
+# older than 3.52.0 sends none (said as such, not taken as whole).
+def _head_text(task: str, n: int, last: str, ident: str, nonce: str) -> bytes:
+    return f"{NS}-head\n{task}\n{n}\n{last}\n{ident}\n{nonce}\n".encode("ascii")
+
+
+def end_check(head, rec: dict, owner: str, me: str, nonce: str) -> dict:
+    """{"state": "whole" | "short" | "differs" | "unsigned" | "unsaid", "n", "have", "at"}."""
+    have = len(rec.get("entries") or [])
+    out = {"have": have, "at": page()._now()}
+    if head is None:
+        return dict(out, state="unsaid")
+    try:
+        n, last, sig = head["n"], head["last"], head["sig"]
+        if not (type(n) is int and n >= 0 and isinstance(last, str)
+                and (last == "" or HASH_RE.fullmatch(last)) and isinstance(sig, str) and len(sig) < 4096):
+            raise ValueError
+        pub = friend_key(owner)
+        if not pub or not page().verify(_head_text(rec["task"], n, last, me, nonce), sig, pub, NS):
+            raise ValueError
+    except (KeyError, TypeError, ValueError):
+        return dict(out, state="unsigned")
+    try:
+        mine = digest(rec["entries"][-1]) if have else ""
+    except (KeyError, TypeError, AttributeError):
+        mine = None                    # an entry kept only as a bad one: it matches no end
+    state = "whole" if n == have and mine == last else "short" if n > have else "differs"
+    return dict(out, state=state, n=n)
+
+
+def end_words(rec: dict, owner: str) -> str:
+    """The copy against the owner's signed end, for `list`, `read` and `pull`."""
+    end = rec.get("end") if isinstance(rec.get("end"), dict) else {}
+    who, state = nick(owner), end.get("state")
+    if end and end.get("have") != len(rec.get("entries") or []):
+        return (f"the copy changed since it was last checked against the end signed by {who}: "
+                "whether it is whole is not known until the next pull")
+    if state == "whole":
+        return f"whole: all {end.get('n')} entries, the end signed by {who} at {end.get('at', '')}"
+    if state == "short":
+        return (f"⚠ NOT whole: the end signed by {who} is {end.get('n')} entries, this copy has "
+                f"{end.get('have')} -- pull again; if it stays, do not take this copy as the whole task")
+    if state == "differs":
+        return (f"⚠ does not match the end signed by {who} ({end.get('n')} entries, this copy "
+                f"{end.get('have')}) -- do not take this copy as the whole task")
+    if state == "unsigned":
+        return (f"⚠ the end sent with the last pull does not check against the key of {who}: "
+                "whether this copy is whole is not known")
+    return (f"the box of {who} does not say where the task ends (older than v3.52.0): whether "
+            "this copy is whole is not known")
+
+
 def box_pull(data: dict, seen: Seen) -> tuple:
     """POST /box/v1/shared/pull {id, pub, time, nonce, sig, since}: the entries of the tasks started
     here that `id` is the member of, for the holder of its key, still a friend on both sides.
@@ -459,14 +516,18 @@ def box_pull(data: dict, seen: Seen) -> tuple:
         start = since.get(task, 0)
         start = start if isinstance(start, int) and start >= 0 else 0
         entries, more = [], False
-        for e in _read_entries(Path(rec["entries"]))[start:]:
+        every = _read_entries(Path(rec["entries"]))
+        last = digest(every[-1]) if every else ""
+        head = {"n": len(every), "last": last,
+                "sig": P.sign(_head_text(task, len(every), last, ident, nonce), NS)}
+        for e in every[start:]:
             size += len(e["m"]) + len(e["s"])
             if size > PULL_MAX and (entries or out):
                 more = True
                 break
             entries.append(e)
         out.append({"task": task, "title": rec.get("title", ""), "owner": me, "member": ident,
-                    "from": start, "entries": entries, "more": more})
+                    "from": start, "entries": entries, "more": more, "head": head})
     return ident, {"ok": True, "tasks": out}
 
 
@@ -625,8 +686,9 @@ def pull_from(owner: str, host: str, port: int) -> dict:
     for _ in range(50):                                      # an answer is at most PULL_MAX
         joined = registry()["joined"]
         mine = {t: v for t, v in joined.items() if isinstance(v, dict) and v.get("owner") == owner}
-        got = _post(host, port, "pull", dict(_proof(owner), since={t: len(v.get("entries") or [])
-                                                                    for t, v in mine.items()}))
+        proof = _proof(owner)
+        got = _post(host, port, "pull", dict(proof, since={t: len(v.get("entries") or [])
+                                                           for t, v in mine.items()}))
         items = got.get("tasks") if isinstance(got.get("tasks"), list) else []
         more, done = False, {}
         for t in items[:100]:
@@ -654,6 +716,8 @@ def pull_from(owner: str, host: str, port: int) -> dict:
                 else:
                     flawed += 1
             rec["box"], rec["pulled"] = f"{host}:{port}", P._now()
+            if not t.get("more"):
+                rec["end"] = end_check(t.get("head"), rec, owner, me, proof["nonce"])
             done[t["task"]] = (t["from"], rec, fresh, flawed)
             more = more or bool(t.get("more"))
         with Registry() as r:
@@ -794,7 +858,8 @@ def entries(ref: str) -> tuple:
         whose = f"started here, with {nick(rec['friend'])}"
     else:
         got, oks = rec.get("entries") or [], rec.get("ok") or []
-        whose = f"of {nick(rec['owner'])}, a read copy pulled {rec.get('pulled', '')}"
+        whose = (f"of {nick(rec['owner'])}, a read copy pulled {rec.get('pulled', '')}; "
+                 + end_words(rec, rec["owner"]))
     rows = []
     for i, e in enumerate(got):
         ok = True if oks is None else (bool(oks[i]) if i < len(oks) else False)
@@ -860,7 +925,8 @@ def summary() -> list:
                         "count": int(v.get("count") or 0) if part == "own" else len(entries or []),
                         "unread": int(v.get("unread") or 0), "bad": int(v.get("bad") or 0),
                         "my_turn": bool(me) and v.get("turn") == me,
-                        "folder": v.get("folder", "") if part == "own" else ""})
+                        "folder": v.get("folder", "") if part == "own" else "",
+                        "end": end_words(v, str(other or "")) if part == "joined" else ""})
     return out
 
 
@@ -874,7 +940,8 @@ def list_text() -> str:
                  else f"of {r['with']}, read copy")
         out.append(f"{r['short']}  {where}: {r['count']} entries, {r['unread']} new"
                    + (f", {r['bad']} with a signature that does not check" if r["bad"] else "")
-                   + (", your turn" if r["my_turn"] else ""))
+                   + (", your turn" if r["my_turn"] else "")
+                   + (f"; {r['end']}" if r["end"] else ""))
     return "\n".join(out)
 
 
@@ -955,6 +1022,10 @@ def main(argv=None) -> int:
                           f"{'y' if got['new'] == 1 else 'ies'}"
                           + (f", {got['bad']} with a signature that does not check" if got["bad"] else "")
                           + ". Read them with: read TASK")
+                    for task, v in sorted(registry()["joined"].items()):
+                        if (isinstance(v, dict) and v.get("owner") == owner
+                                and (v.get("end") or {}).get("state") != "whole"):
+                            print(f"  {task[:6]}: {end_words(v, owner)}")
             return 1 if failed and args.who else 0
         elif args.cmd == "read":
             print(read(args.task))

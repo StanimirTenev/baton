@@ -383,10 +383,14 @@ def main() -> int:
     # decoded in the locale code page (cp1251), so "за скенера" arrived as mojibake and
     # matched nothing: 0 bytes out on the Windows machine, 2026-09-28.
     try:
-        payload = json.loads(sys.stdin.buffer.read().decode("utf-8", "replace") or "{}")
+        raw = sys.stdin.buffer.read().decode("utf-8", "replace")
+        payload = json.loads(raw or "{}")
     except Exception:
+        _empty()
         return 0
-    if not isinstance(payload, dict):     # `[]`, `null`: no payload, not a crash (row 67)
+    if not isinstance(payload, dict) or not raw.strip():   # `[]`, `null`: not a crash (row 67)
+        _empty()                          # row 275: a run that saw no event is said as such
+    if not isinstance(payload, dict):
         return 0
     # Row 185: the Claude Code process, so SessionStart can tell a turn cut off from one still
     # running in another window. The doctor reads only the time and the event of this line.
@@ -494,6 +498,11 @@ def _start() -> None:
 def _beat(crash: BaseException | None = None) -> None:
     if _HEARTBEAT is not None:
         _HEARTBEAT.beat(crash)
+
+
+def _empty() -> None:
+    if _HEARTBEAT is not None:
+        _HEARTBEAT.empty()
 
 
 

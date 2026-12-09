@@ -58,6 +58,20 @@ class Heartbeat:
         self._file = Path(hookfile)
         self._stem = self._file.stem
         self._after = after            # optional callable(folder): SessionStart's turn-pruning
+        self._empty = False
+
+    def empty(self) -> None:
+        """This run got no event it could read: nothing on stdin, not JSON, or not an object (row
+        275: an EAGAIN on the read looked exactly like a run that checked and passed). The run
+        still exits 0; its beat says `empty`, and the doctor shows it apart from a good one. Only
+        when stdin is a pipe or a socket, as the harness gives it: a person running the hook by hand
+        with `</dev/null` (the baton-inventory skill does) or at a terminal is not an empty event."""
+        try:
+            import stat
+            mode = os.fstat(0).st_mode
+            self._empty = stat.S_ISFIFO(mode) or stat.S_ISSOCK(mode)
+        except (OSError, ValueError):
+            self._empty = False
 
     def _folder(self) -> Path:
         """Where the state files live: ${CLAUDE_PLUGIN_DATA} if set (survives plugin updates),
@@ -92,7 +106,7 @@ class Heartbeat:
             beat, now = folder / f"baton.beat.{self._stem}", datetime.now()
             # To the microsecond: a crash and a finish in the same second still have an order.
             if crash is None:
-                beat.write_text(now.isoformat(), "utf-8")
+                beat.write_text(now.isoformat() + (" empty" if self._empty else ""), "utf-8")
             else:
                 beat.with_name(beat.name + ".crashed").write_text(
                     f"{now.isoformat()} {type(crash).__name__}", "utf-8")
