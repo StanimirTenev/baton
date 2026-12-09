@@ -2041,9 +2041,12 @@ def _own_session() -> dict:
     """What Claude Code says about this session on stdin: its id and its transcript. Read as
     bytes and decoded as UTF-8, as baton_prompt.py does; anything unreadable is no answer."""
     try:
-        payload = json.loads(sys.stdin.buffer.read().decode("utf-8", "replace") or "{}")
+        raw = sys.stdin.buffer.read().decode("utf-8", "replace")
+        payload = json.loads(raw or "{}")
     except Exception:
-        return {}
+        raw, payload = "", None
+    if not isinstance(payload, dict) or not raw.strip():
+        _empty()                          # row 275: a run that saw no event is said as such
     return payload if isinstance(payload, dict) else {}
 
 
@@ -3494,6 +3497,11 @@ def _start() -> None:
 def _beat(crash: BaseException | None = None) -> None:
     if _HEARTBEAT is not None:
         _HEARTBEAT.beat(crash)
+
+
+def _empty() -> None:
+    if _HEARTBEAT is not None:
+        _HEARTBEAT.empty()
 
 
 

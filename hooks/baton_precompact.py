@@ -74,10 +74,13 @@ def instructions(folders: list, logbook: str) -> str:
 
 def main() -> int:
     try:
-        payload = json.loads(sys.stdin.buffer.read().decode("utf-8", "replace") or "{}")
+        raw = sys.stdin.buffer.read().decode("utf-8", "replace")
+        payload = json.loads(raw or "{}")
     except Exception:
-        payload = {}
-    if not isinstance(payload, dict):     # `[]`, `null`: no payload, not a crash (row 67)
+        raw, payload = "", {}
+    if not isinstance(payload, dict) or not raw.strip():   # `[]`, `null`: not a crash (row 67)
+        _empty()                          # row 275: a run that saw no event is said as such
+    if not isinstance(payload, dict):
         payload = {}
     _turn("PreCompact", payload.get("session_id"), str(payload.get("trigger") or "")[:10])
     try:
@@ -112,6 +115,11 @@ def _start() -> None:
 def _beat(crash: BaseException | None = None) -> None:
     if _HEARTBEAT is not None:
         _HEARTBEAT.beat(crash)
+
+
+def _empty() -> None:
+    if _HEARTBEAT is not None:
+        _HEARTBEAT.empty()
 
 
 if __name__ == "__main__":

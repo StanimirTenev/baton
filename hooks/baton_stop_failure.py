@@ -25,10 +25,14 @@ def _turn(event: str, session: object, extra: str = "") -> None:
 
 def main() -> int:
     try:
-        payload = json.loads(sys.stdin.buffer.read().decode("utf-8", "replace") or "{}")
+        raw = sys.stdin.buffer.read().decode("utf-8", "replace")
+        payload = json.loads(raw or "{}")
     except Exception:
+        _empty()                          # row 275: a run that saw no event is said as such
         return 0
-    if not isinstance(payload, dict):     # `[]`, `null`: no payload, not a crash (row 67)
+    if not isinstance(payload, dict) or not raw.strip():   # `[]`, `null`: not a crash (row 67)
+        _empty()
+    if not isinstance(payload, dict):
         return 0
     if payload.get("hook_event_name") == "Interrupt":
         _turn("Interrupt", payload.get("session_id"), interrupt_token(payload))
@@ -136,6 +140,11 @@ def _start() -> None:
 def _beat(crash: BaseException | None = None) -> None:
     if _HEARTBEAT is not None:
         _HEARTBEAT.beat(crash)
+
+
+def _empty() -> None:
+    if _HEARTBEAT is not None:
+        _HEARTBEAT.empty()
 
 
 

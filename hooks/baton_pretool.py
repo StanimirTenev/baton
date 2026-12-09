@@ -97,6 +97,11 @@ def _beat(crash: BaseException | None = None) -> None:
         _HEARTBEAT.beat(crash)
 
 
+def _empty() -> None:
+    if _HEARTBEAT is not None:
+        _HEARTBEAT.empty()
+
+
 def _ss():
     spec = importlib.util.spec_from_file_location(
         "baton_session_start", Path(__file__).with_name("baton_session_start.py"))
@@ -139,6 +144,10 @@ def main() -> int:
     try:
         event = json.load(sys.stdin)
     except Exception:
+        _empty()                          # row 275: a run that saw no event is said as such
+        return 0
+    if not isinstance(event, dict):
+        _empty()
         return 0
     tool = event.get("tool_name") or ""
     if tool == "Skill":

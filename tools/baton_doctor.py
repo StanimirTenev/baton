@@ -53,9 +53,17 @@ def folder() -> Path:
 
 def last_run(where: Path, stem: str) -> datetime | None:
     try:
-        return datetime.fromisoformat((where / f"baton.beat.{stem}").read_text("utf-8").strip())
-    except (OSError, ValueError):
+        return datetime.fromisoformat((where / f"baton.beat.{stem}").read_text("utf-8").split()[0])
+    except (OSError, ValueError, IndexError):
         return None
+
+
+def was_empty(where: Path, stem: str) -> bool:
+    """Row 275: the hook's last finished run got no event it could read (`<time> empty`)."""
+    try:
+        return (where / f"baton.beat.{stem}").read_text("utf-8").split()[1:] == ["empty"]
+    except OSError:
+        return False
 
 
 def crashed(where: Path, stem: str) -> tuple[datetime, str] | None:
@@ -465,6 +473,10 @@ def main() -> int:
             last = f"{t:%Y-%m-%d %H:%M}" if t else "never"
             mark, state = "❌", (f"CRASHED {c:%Y-%m-%d %H:%M} ({ago(c, now)}): {kind}; "
                                  f"last finished {last}")
+        elif t and was_empty(where, stem):
+            mark, state = "⚠️", (f"last finished {t:%Y-%m-%d %H:%M} ({ago(t, now)}) on an EMPTY "
+                                 "event (nothing on stdin, or not JSON): it did not see what "
+                                 "happened, so its check did not happen")
         elif t:
             mark, state = "✅", f"last finished {t:%Y-%m-%d %H:%M} ({ago(t, now)})"
         elif started:

@@ -2273,6 +2273,7 @@ def main() -> int:
     # Broken JSON, `[]`, `null`: no payload, not a crash (row 67) -- and no run (row 70). Read as
     # `{}` it had no session start, so every folder's old debt was handed back to this turn.
     if not isinstance(payload, dict):
+        _empty()                          # row 275: a run that saw no event is said as such
         return 0
     global HOST
     HOST = _baton.host(payload, os.environ)
@@ -2643,6 +2644,11 @@ def _start() -> None:
 def _beat(crash: BaseException | None = None) -> None:
     if _HEARTBEAT is not None:
         _HEARTBEAT.beat(crash)
+
+
+def _empty() -> None:
+    if _HEARTBEAT is not None:
+        _HEARTBEAT.empty()
 
 
 
