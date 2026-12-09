@@ -113,6 +113,51 @@ def stopped(where: Path, stem: str) -> tuple | None:
 # hour after the clocks go back (row 64, 25.10.2026).
 TURN_OPEN, TURN_END = ("UserPromptSubmit", "PostToolBatch"), ("Stop", "StopFailure")
 TURN_GRACE = 120          # seconds: a turn this young may still be going
+# Row 276: Claude Code 2.1.335 added an `Interrupt` hook event; its input says who stopped the turn
+# and why (the 2.1.337 schema: `source`, `reason`, optional `via`). StopFailure's hook writes it to
+# the turn line as one token, `source/reason[/via]`. It is not an end: the turn was still cut off,
+# with no Stop -- but now it is known why.
+WHO = {"user": "stopped by the human", "session": "stopped by another session's Claude",
+       "system": "stopped by Claude Code itself (a permission hook, a plugin, a permission check "
+                 "or a service)"}
+WHY = {"stop": "", "permission_denied": "a permission was denied", "rewind":
+       "a return to an earlier message", "other": ""}
+
+
+def cut_reason(token: str) -> str:
+    """The words for an Interrupt's `source/reason[/via]`, or "" when it says nothing known."""
+    parts = (token or "").split("/")
+    source, reason = parts[0], parts[1] if len(parts) > 1 else ""
+    via = parts[2] if len(parts) > 2 else ""
+    if source not in WHO:
+        return ""
+    said = WHO[source]
+    if source == "user" and via == "terminal":
+        said += " at the terminal"
+    elif via == "client":
+        said += " through a client (an app, the SDK or a service)"
+    if reason == "stop" and source == "user" and via == "terminal":
+        said += " (Esc or Ctrl+C)"
+    if WHY.get(reason):
+        said += ": " + WHY[reason]
+    return said
+
+
+def interrupted_why(where: Path, session: str) -> str:
+    """The Interrupt recorded after the session's last activity, in words; "" when there is none."""
+    try:
+        lines = (where / "baton.turns" / session).read_text("utf-8", "replace").splitlines()
+    except OSError:
+        return ""
+    why = ""
+    for line in lines:
+        parts = line.split(" ")
+        event = parts[1] if len(parts) > 1 else ""
+        if event in TURN_OPEN or event in TURN_END:
+            why = ""
+        elif event == "Interrupt":
+            why = cut_reason(parts[2] if len(parts) > 2 else "")
+    return why
 TURN_SESSIONS, TURN_DAYS = 20, 7
 
 
@@ -443,7 +488,9 @@ def main() -> int:
             print(f"⚠️  A turn with no end seen, in {len(open_)} of the last {judged} sessions: its "
                   "last activity\n   has no Stop or StopFailure after it.")
             for s, event, t in open_:
-                print(f"     {s[:8]}  {event} at {t:%Y-%m-%d %H:%M} ({ago(t, now)})")
+                why = interrupted_why(where, s)
+                print(f"     {s[:8]}  {event} at {t:%Y-%m-%d %H:%M} ({ago(t, now)})"
+                      + (f" -- {why} (Interrupt event)" if why else ""))
             if errors:
                 print(f"   Ended on an API error (StopFailure) instead: {errors}.")
             print("   A question, not a failure: Stop does not run when the human interrupts a "

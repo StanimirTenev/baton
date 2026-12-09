@@ -2505,8 +2505,10 @@ def interrupted_notice(own: dict, root: Path, name: str) -> str | None:
     top = stop.top_entry(book.read_text("utf-8-sig", errors="replace")) if book.is_file() else None
     entry = f"its newest entry is \"{top[0][3:].strip()[:100]}\"" if top else f"its {name} has no entry yet"
     day = "" if when.date() == date.today() else f" on {when:%Y-%m-%d}"
+    why = doctor.interrupted_why(data, session) if hasattr(doctor, "interrupted_why") else ""
     return (f"⏸ Baton: the last turn in {task[0].name} was cut off at {when:%H:%M}{day}, with no "
-            f"Stop after it; {entry}. Tell the human in one line and offer to continue from there.")
+            f"Stop after it" + (f" -- {why}" if why else "") + f"; {entry}. Tell the human in one "
+            "line and offer to continue from there.")
 
 
 def previous_chat(own: dict, root: Path, name: str = "LOGBOOK.md") -> str | None:
