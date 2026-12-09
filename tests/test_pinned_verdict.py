@@ -194,3 +194,24 @@ def test_a_failing_run_that_quotes_no_tests_ran_is_failed(tmp_path):
             "============================== 1 failed in 0.12s ===============================")
     rec = _run(tmp_path, _prints(text, 1), tmp_path)
     assert rec["verdict"] == "failed", rec
+
+
+@pytest.mark.parametrize("quiet", [True, False], ids=["-q", "plain"])
+def test_pytest_with_every_test_deselected_is_no_tests_ran(tmp_path, quiet):
+    """Row 277 (the probe for Kathan Jain, 08.12): `pytest -k nothing_matches` exits 5 with
+    "N deselected" and was recorded "failed". Nothing failed and nothing ran."""
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    (proj / "test_x.py").write_text("def test_a():\n    assert 1\n", "utf-8")
+    cmd = f"{PY} -m pytest -p no:cacheprovider -k nothing_matches" + (" -q" if quiet else "")
+    rec = _run(tmp_path, cmd, proj)
+    assert rec["exit"] == 5 and rec["verdict"] == "no tests ran", rec
+
+
+def test_some_deselected_and_some_run_is_judged_by_its_code(tmp_path):
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    (proj / "test_x.py").write_text("def test_a():\n    assert 0\n\ndef test_b():\n    assert 1\n",
+                                    "utf-8")
+    rec = _run(tmp_path, f"{PY} -m pytest -p no:cacheprovider -q -k test_a", proj)
+    assert rec["verdict"] == "failed", rec

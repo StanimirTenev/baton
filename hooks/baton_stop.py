@@ -1443,7 +1443,10 @@ def pinned_runs(root: Path, name: str, since: float | None, session: str,
 # whose path held "pytest" was "no tests ran". Now the output is read: pytest, unittest, jest and
 # vitest say it in a line; go says it per package, so only when no package ran a test.
 TAIL_BYTES = 64 * 1024
-_NO_TESTS = re.compile(r"(?im)\bno tests ran\b|^Ran 0 tests\b|\bNo tests? (?:files )?found\b")
+# Row 277: pytest with every test deselected (`-k` matching none) exits 5 with a summary of
+# "N deselected" alone -- nothing ran, nothing failed.
+_NO_TESTS = re.compile(r"(?im)\bno tests ran\b|^Ran 0 tests\b|\bNo tests? (?:files )?found\b"
+                       r"|^=*\s*\d+ deselected in [\d.]+s\b")
 _GO_NONE = re.compile(r"(?m)^(?:\?\s+\S+\s+\[no test files\]|ok\s+\S+.*\[no tests to run\])\s*$")
 _GO_RAN = re.compile(r"(?m)^(?:ok|FAIL|---)\s(?!.*\[no tests to run\])")
 
