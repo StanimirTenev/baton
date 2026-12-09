@@ -1540,6 +1540,7 @@ def run_tests(folder_arg: str) -> int:
         rec = {}
     log = path.with_suffix(".log")
     last = rec.get("counts") if rec.get("command") == pin["command"] else None
+    before = rec.get("verdict") if rec.get("command") == pin["command"] else None
     rec.update({"name": folder.name, "folder": str(folder), **pin,
                 "started": rec.get("started") or datetime.now().isoformat()})
     t0, code, verdict = time.time(), None, None
@@ -1588,6 +1589,13 @@ def run_tests(folder_arg: str) -> int:
             rec["tests_edited"] = edited_tests(Path(pin["cwd"]), rec["since"])
         except Exception:
             pass
+    # Row 278 (Gustavo Figueiredo, 03.12: "the agent 'fixes' a red test by changing the test"):
+    # a run that failed last time and passes now, with test files saved since the session began,
+    # says so in the verdict itself -- not only beside it. A test edited may be a test fixed.
+    edited = rec.get("tests_edited") or []
+    if verdict.startswith("passed") and before == "failed" and edited:
+        verdict += (", after " + ", ".join(edited[:3]) + (", ..." if len(edited) > 3 else "")
+                    + " changed (the last run failed)")
     rec.update({"state": "done", "finished": datetime.now().isoformat(),
                 "seconds": round(time.time() - t0, 1), "exit": None if verdict == "timed out"
                 else code, "verdict": verdict, "line": line, "log": str(log), "reported": False})

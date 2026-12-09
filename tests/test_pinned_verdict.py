@@ -215,3 +215,37 @@ def test_some_deselected_and_some_run_is_judged_by_its_code(tmp_path):
                                     "utf-8")
     rec = _run(tmp_path, f"{PY} -m pytest -p no:cacheprovider -q -k test_a", proj)
     assert rec["verdict"] == "failed", rec
+
+
+# -- row 278: a red run turned green by editing a test says so in the verdict ---------------------
+
+def test_a_failure_turned_pass_after_a_test_was_edited_says_so_in_the_verdict(tmp_path):
+    """Row 278 (Gustavo Figueiredo in Kathan Jain's thread, 03.12: "the agent 'fixes' a red test by
+    changing the test. Do your hooks catch that?"). The probe on 3.51.1: the expected value
+    rewritten -> verdict 'passed', tests_edited ['test_export.py'] -- the file was said only beside
+    it. Now the verdict itself says it when the last run of the same command failed."""
+    import time
+    repo = _repo(tmp_path, BROKEN)
+    old = time.time() - 3600
+    for f in repo.iterdir():
+        os.utime(f, (old, old))
+    data = tmp_path / "data"
+    data.mkdir()
+    (data / "baton.tests.svc.json").write_text(json.dumps(
+        {"since": time.time() - 600, "entry": "## 2026-12-08 09:00 — x", "command": PYTEST}), "utf-8")
+    assert _run(tmp_path, PYTEST, repo)["verdict"] == "failed"
+    (repo / "test_export.py").write_text("def test_export():\n    assert 'tz' in 'naive date tz'\n", "utf-8")
+    rec = _run(tmp_path, PYTEST, repo)
+    assert rec["verdict"] == "passed, after test_export.py changed (the last run failed)", rec
+
+
+def test_a_pass_after_a_pass_with_an_edited_test_stays_passed(tmp_path):
+    import time
+    repo = _repo(tmp_path, None)
+    data = tmp_path / "data"
+    data.mkdir()
+    (data / "baton.tests.svc.json").write_text(json.dumps(
+        {"since": time.time() - 600, "entry": "## 2026-12-08 09:00 — x", "command": PYTEST}), "utf-8")
+    assert _run(tmp_path, PYTEST, repo)["verdict"] == "passed"
+    (repo / "test_new.py").write_text(GOOD, "utf-8")
+    assert _run(tmp_path, PYTEST, repo)["verdict"] == "passed"
