@@ -63,8 +63,15 @@ class Heartbeat:
     def empty(self) -> None:
         """This run got no event it could read: nothing on stdin, not JSON, or not an object (row
         275: an EAGAIN on the read looked exactly like a run that checked and passed). The run
-        still exits 0; its beat says `empty`, and the doctor shows it apart from a good one."""
-        self._empty = True
+        still exits 0; its beat says `empty`, and the doctor shows it apart from a good one. Only
+        when stdin is a pipe or a socket, as the harness gives it: a person running the hook by hand
+        with `</dev/null` (the baton-inventory skill does) or at a terminal is not an empty event."""
+        try:
+            import stat
+            mode = os.fstat(0).st_mode
+            self._empty = stat.S_ISFIFO(mode) or stat.S_ISSOCK(mode)
+        except (OSError, ValueError):
+            self._empty = False
 
     def _folder(self) -> Path:
         """Where the state files live: ${CLAUDE_PLUGIN_DATA} if set (survives plugin updates),

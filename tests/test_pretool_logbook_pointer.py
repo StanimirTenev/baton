@@ -50,6 +50,10 @@ def test_a_first_write_into_a_task_whose_logbook_was_not_read_points_at_it(tmp_p
     said = _context(tmp_path, tr, "Write", folder / "totals.py")
     assert str(folder / "LOGBOOK.md") in said and "invoice" in said, said
     assert _context(tmp_path, tr, "Edit", folder / "totals.py") == "", "once per folder and session"
+    import os
+    import stat
+    kept = tmp_path / "state" / "baton-pointed-s1.json"
+    assert os.name == "nt" or stat.S_IMODE(kept.stat().st_mode) == 0o600, oct(kept.stat().st_mode)
     assert "invoice" in _context(tmp_path, tr, "Edit", folder / "totals.py", session="s2")
 
 

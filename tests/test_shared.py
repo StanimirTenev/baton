@@ -727,3 +727,32 @@ def test_an_older_friend_ignores_the_end(pair, mod):
     out = subprocess.run([sys.executable, str(tool), "pull", "--from", "Ana", "--at",
                           f"{a.box[0]}:{a.box[1]}"], capture_output=True, text=True, env=b.env, timeout=120)
     assert out.returncode == 0 and "3 new entries" in out.stdout, (out.stdout, out.stderr)
+
+
+def test_a_copy_grown_after_its_end_was_checked_is_not_said_whole(pair):
+    """An answer with `more` adds entries without a new end; the old "whole" must not stand over
+    the bigger copy."""
+    a, b = pair
+    task = _three(a)
+    b.cli("pull", "--from", "Ana", "--at", f"{a.box[0]}:{a.box[1]}")
+    assert "whole: all 3 entries" in b.cli("list").stdout
+    a.cli("write", task, "entry 4")
+    a.cli("write", task, "entry 5")
+    calls = []
+
+    def partial(got):
+        calls.append(1)
+        for t in got.get("tasks", []):
+            if len(calls) == 1:
+                t["entries"], t["more"] = t["entries"][:1], True      # entry 4 now, the rest later
+            else:
+                t["from"] = 0                                       # an answer for another state
+        return got
+    srv = _proxy(a, partial)
+    try:
+        b.cli("pull", "--from", "Ana", "--at", f"127.0.0.1:{srv.server_port}")
+    finally:
+        srv.shutdown()
+        srv.server_close()
+    shown = b.cli("list").stdout
+    assert "4 entries" in shown and "whole:" not in shown and "changed since it was last checked" in shown, shown

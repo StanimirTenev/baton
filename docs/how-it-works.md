@@ -643,7 +643,8 @@ the session: it exits 0 either way, which is why this is the only place a crash 
 the read, a broken pipe), text that is not JSON, or JSON that is not an object: every hook exited 0
 and wrote its heartbeat as on a run that checked and passed. It still exits 0 and blocks nothing,
 but its heartbeat now ends in `empty`, and the doctor shows ⚠️ "on an EMPTY event ... its check did
-not happen". Only the last run of each hook is shown this way.
+not happen". Only the last run of each hook is shown this way, and only when stdin was a pipe or a
+socket, as the harness gives it: a hook run by hand with `</dev/null` is not counted.
 
 **A run killed from outside is shown too** (since v3.21.0, ZA-OPRAVYANE row 41). A hook killed at
 Claude Code's time limit (20 s; PostToolBatch 10 s as a plugin) -- SIGTERM, then SIGKILL -- wrote neither file,
@@ -692,9 +693,10 @@ known, `via` (terminal or client); its output is ignored. The plugin registers i
 user/stop/terminal`, any other value written as `other`. It is not an end: the turn still had no
 Stop. The line above then says who stopped it and why ("stopped by the human at the terminal (Esc or
 Ctrl+C)", "...: a permission was denied"), and the doctor says it beside the open turn. Without the
-event -- an older Claude Code, a turn ended by closing the terminal, the script install (an unknown
-event in `settings.json` makes Claude Code 2.1.333 print an error at every start, so `install.sh`
-does not register it) -- both are as before. Checked against the event's schema in the 2.1.337
+event -- an older Claude Code, a turn ended by closing the terminal, the script install (given an
+unknown event in a settings file, Claude Code 2.1.333 printed "Unknown hook event ... was ignored
+... Fix each problem listed" in a headless run, so `install.sh` does not register it) -- both are as
+before. Checked against the event's schema in the 2.1.337
 build; not yet seen in a live session.
 
 **A turn that ended on an API error leaves a stub** (since v3.40.0, ZA-OPRAVYANE row 186).

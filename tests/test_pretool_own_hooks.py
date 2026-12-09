@@ -46,6 +46,9 @@ def test_a_write_to_the_running_hooks_is_said_before_it(tmp_path, tool, ti):
     ("Bash", {"command": f"cat {HOOKS / 'baton_stop.py'}"}),
     ("Bash", {"command": f"grep -n main {HOOKS / 'baton_stop.py'} > /tmp/out.txt"}),
     ("Edit", {"file_path": "/tmp/somewhere/baton_stop.py", "old_string": "a", "new_string": "b"}),
-], ids=["read", "read-into-elsewhere", "same-name-elsewhere"])
+    ("Edit", {"file_path": str(HOOKS / "baton.local.json"), "old_string": "a", "new_string": "b"}),
+    ("Bash", {"command": f"echo '{{}}' > {HOOKS / 'baton.state.json'}"}),
+], ids=["read", "read-into-elsewhere", "same-name-elsewhere", "settings-beside-the-hooks",
+        "state-beside-the-hooks"])
 def test_reading_them_or_a_file_elsewhere_says_nothing(tmp_path, tool, ti):
     assert "Baton's own hooks" not in _context({"tool_name": tool, "tool_input": ti}, tmp_path)

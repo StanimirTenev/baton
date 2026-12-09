@@ -148,6 +148,12 @@ def count_skill(name: object) -> None:
 _SHELL_WRITES = re.compile(r"\bsed\s+(?:-\w+\s+)*-i|\btee\b|\brm\b|\btruncate\b|\.write(?:_text|_bytes)?\(")
 
 
+def _hook_code(name: str) -> bool:
+    """A file of the hooks' code, not Baton's settings or state kept beside them by install.sh
+    (baton.local.json, baton.state.json, sessions/...): `*.py`, hooks.json, run.sh, lang/."""
+    return name.endswith(".py") or name in ("hooks.json", "run.sh", "lang")
+
+
 def own_hooks_note(tool: str, ti: dict) -> str | None:
     here = Path(__file__).resolve().parent
     name = None
@@ -159,15 +165,17 @@ def own_hooks_note(tool: str, ti: dict) -> str | None:
                 target = target.resolve()
             except OSError:
                 pass
-            if target.parent == here:
+            if target.parent == here and _hook_code(target.name):
                 name = target.name
+            elif target.parent == here / "lang":
+                name = "lang/" + target.name
     elif tool == "Bash" and isinstance(ti.get("command"), str):
         cmd, at = ti["command"], re.escape(str(here))
         if str(here) in cmd and (re.search(r">>?\s*['\"]?" + at, cmd) or _SHELL_WRITES.search(cmd)
                                  or re.search(r"\b(?:cp|mv|install|ln)\b[^;&|]*\s['\"]?" + at
                                               + r"[^\s;&|]*['\"]?\s*(?:$|[;&|])", cmd)):
             found = re.search(at + r"[/\\]([\w.-]+)", cmd)
-            name = found.group(1) if found else "a file"
+            name = found.group(1) if found and _hook_code(found.group(1)) else None
     if name is None:
         return None
     return (f"Baton: this call changes Baton's own hooks -- {name} in {here}, the copy that runs. "
@@ -211,7 +219,10 @@ def logbook_pointer(event: dict, ti: dict) -> str | None:
         return None
     try:
         state.parent.mkdir(parents=True, exist_ok=True)
-        state.write_text(json.dumps(sorted(done | {folder.name})), "utf-8")
+        fd = os.open(str(state), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)   # task names: 0600
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:                           # (row 53)
+            fh.write(json.dumps(sorted(done | {folder.name})))
+        os.chmod(state, 0o600)
     except OSError:
         return None               # cannot remember it: better silent than at every write
     try:

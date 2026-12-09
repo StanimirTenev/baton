@@ -185,9 +185,10 @@ def test_the_plugin_registers_the_interrupt_event():
 
 
 def test_the_installer_does_not_register_it_for_older_claude_code(tmp_path):
-    """An unknown event in settings.json makes Claude Code 2.1.333 print "Fix each problem
-    listed" at every start (seen 09.12). The plugin's hooks.json only gets a validator warning
-    there ("entry ignored at runtime"), so only the plugin registers it."""
+    """Given an unknown event in a settings file, Claude Code 2.1.333 printed "Unknown hook event
+    ... was ignored ... Fix each problem listed" (one headless run with --settings, 09.12). The
+    plugin's hooks.json ran silently there (the validator warns "entry ignored at runtime"), so only
+    the plugin registers it."""
     src = (ROOT / "hooks" / "_install_hooks.py").read_text("utf-8")
     assert '"Interrupt"' not in src
 

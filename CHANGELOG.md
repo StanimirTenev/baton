@@ -13,9 +13,10 @@ What changed in each version of [Baton](README.md), newest first. The notes of a
   (`source`, `reason`, `via`, as the event's 2.1.337 schema has them) to the turn record, and the
   next session's "the last turn ... was cut off" line and the doctor say it: stopped by the human at
   the terminal, a permission denied, another session, a client. Without the event the line is as
-  before. The script install does not register it: Claude Code 2.1.333 rejects an unknown event in
-  `settings.json` with an error at every start, while a plugin's entry is only ignored there. Not
-  yet seen in a live session (the machine it was built on runs 2.1.333).
+  before. The script install does not register it: given an unknown event in a settings file,
+  Claude Code 2.1.333 printed "Unknown hook event "Interrupt" was ignored ... Fix each problem
+  listed" (one headless run, with `--settings`), while a plugin's entry ran silently there. Not yet
+  seen in a live session (the machine it was built on runs 2.1.333).
 - **A shared copy says whether it reaches the owner's signed end.** Row 272, after Tim Zlomke: "a
   valid hash chain can end at an earlier entry and still verify". A friend's copy cut after entry 2
   of 3 passed every check. The owner's box now signs, at each pull, the number of entries and the
@@ -26,7 +27,8 @@ What changed in each version of [Baton](README.md), newest first. The notes of a
 - **A hook run that got no event is shown.** Row 275: an empty stdin (an EAGAIN, a broken pipe),
   text that is not JSON, or JSON that is not an object -- every hook exited 0 and its heartbeat was
   a success, so the doctor said ✅. It still exits 0 and blocks nothing; the heartbeat now says
-  `empty` and the doctor shows ⚠️.
+  `empty` and the doctor shows ⚠️. Only for a pipe or socket on stdin, as the harness gives it: a
+  hook run by hand with `</dev/null` is not counted.
 - **A goal moved in the turn that calls the work done goes to you.** Row 274, after Karthikeyan
   Subramanian: the moved `done_when` reached only the next board, for the agent to pass on. When the
   turn's entry says done and `done_when` moved since the last board, Stop shows you both lines,
@@ -36,15 +38,16 @@ What changed in each version of [Baton](README.md), newest first. The notes of a
   and test files were saved in the session.
 - **pytest with every test deselected is "no tests ran".** Row 277: `-k` matching nothing exits 5
   and was recorded "failed".
-- **Before a write to Baton's own hooks, a note.** Row 279: a Write, Edit or MultiEdit of a file in
-  the folder the hooks run from, or a Bash call that writes there, is said before it runs; it was
-  seen only at the next session start. A note, never a block.
+- **Before a write to Baton's own hooks, a note.** Row 279: a Write, Edit or MultiEdit of the hooks'
+  code (`*.py`, `hooks.json`, `run.sh`, `lang/`) in the folder they run from, or a Bash call that
+  writes there, is said before it runs; it was seen only at the next session start. A note, never a
+  block. The settings and state kept beside them by the script install are not code and say nothing.
 - **The first write into a task whose logbook was not read points at the logbook.** Row 280:
   once per task and session, for Write, Edit and MultiEdit, when the session's transcript does not
   hold that logbook's path.
-- **Two page servers no longer start for one install.** Row 269: a server still starting (its
-  state written, its box opening) did not answer the next start's 1 s ping and another was started
-  over it. A state written in the last 10 s now gets up to 4 s to answer. The suite's test for it
+- **A page server still starting is not replaced by a second one.** Row 269: a server still
+  starting (its state written, its box opening) did not answer the next start's 1 s ping and another
+  was started over it. A state written in the last 10 s now gets up to 4 s to answer. The suite's test for it
   failed under load; it also waits now for the starts that lost the race to exit.
 - **Checked, nothing to wire** (row 284): in the hook event names of the installed Codex CLI 0.169.0
   and Gemini CLI 0.68.0 (read from their builds, not from a live run) there is none for a turn ended

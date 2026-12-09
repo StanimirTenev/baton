@@ -472,6 +472,9 @@ def end_words(rec: dict, owner: str) -> str:
     """The copy against the owner's signed end, for `list`, `read` and `pull`."""
     end = rec.get("end") if isinstance(rec.get("end"), dict) else {}
     who, state = nick(owner), end.get("state")
+    if end and end.get("have") != len(rec.get("entries") or []):
+        return (f"the copy changed since it was last checked against the end signed by {who}: "
+                "whether it is whole is not known until the next pull")
     if state == "whole":
         return f"whole: all {end.get('n')} entries, the end signed by {who} at {end.get('at', '')}"
     if state == "short":

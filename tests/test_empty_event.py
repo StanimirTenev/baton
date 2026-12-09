@@ -65,3 +65,13 @@ def test_the_doctor_shows_an_empty_run_apart_from_a_good_one(tmp_path):
     assert "⚠️" in stop and "EMPTY event" in stop and "✅" not in stop, out.stdout
     prompt = next(ln for ln in out.stdout.splitlines() if "UserPromptSubmit" in ln)
     assert "✅" in prompt, out.stdout
+
+
+def test_a_hook_run_by_hand_with_dev_null_is_not_an_empty_event(tmp_path):
+    """The baton-inventory skill runs SessionStart with `</dev/null`: a person, not the harness."""
+    with open(os.devnull, "rb") as null:
+        out = subprocess.run([sys.executable, str(ROOT / "hooks" / "baton_session_start.py")],
+                             stdin=null, capture_output=True, env=_env(tmp_path), timeout=60)
+    assert out.returncode == 0, out.stderr
+    beat = (tmp_path / "data" / "baton.beat.baton_session_start").read_text("utf-8").split()
+    assert len(beat) == 1, beat
