@@ -584,3 +584,146 @@ def test_a_read_that_fails_while_printing_leaves_the_entries_new(pair):
     assert "2 new" in a.cli("list").stdout
     a.cli("read", task)
     assert "0 new" in a.cli("list").stdout
+
+
+# -- row 272: where the task ends -------------------------------------------------------------
+# Tim Zlomke (LinkedIn, 07.12): "A valid hash chain can end at an earlier entry and still verify."
+# The probe (linkedin-postove/2026-12-07/zlomke/proba/trunc.py, on 3.51.1): a copy cut after entry 2
+# of 3 passed every check. The owner's box now signs the end for each pull; the friend says whether
+# its copy reaches it.
+
+def _proxy(a, change):
+    """A box in front of the owner's: forwards each request, `change` edits the pull answer."""
+    class Proxy(BaseHTTPRequestHandler):
+        def log_message(self, *x):
+            pass
+
+        def do_POST(self):
+            body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+            conn = http.client.HTTPConnection(*a.box, timeout=30)
+            conn.request("POST", self.path, body=body, headers={"Content-Type": "application/json"})
+            resp = conn.getresponse()
+            got, code = json.loads(resp.read() or b"{}"), resp.status
+            conn.close()
+            if self.path.endswith("/pull"):
+                got = change(got)
+            data = json.dumps(got).encode()
+            self.send_response(code)
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), Proxy)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv
+
+
+def _three(a):
+    a.open_page()
+    task = _task(a.cli("create", "Ends", "--with", "Bob").stdout)
+    for i in (1, 2, 3):
+        a.cli("write", task, f"entry {i}")
+    _wait_box(a)
+    return task
+
+
+def test_a_whole_copy_says_it_reaches_the_owners_signed_end(pair):
+    a, b = pair
+    task = _three(a)
+    out = b.cli("pull", "--from", "Ana", "--at", f"{a.box[0]}:{a.box[1]}").stdout
+    assert "NOT whole" not in out, out
+    assert "whole: all 3 entries, the end signed by Ana" in b.cli("list").stdout
+    assert "whole: all 3 entries" in b.cli("read", task).stdout
+
+
+def test_a_copy_cut_at_its_end_is_said_not_whole(pair):
+    a, b = pair
+    task = _three(a)
+
+    def cut(got):
+        for t in got.get("tasks", []):
+            t["entries"] = t["entries"][:2]          # the chain of 1-2 still checks
+        return got
+    srv = _proxy(a, cut)
+    try:
+        out = b.cli("pull", "--from", "Ana", "--at", f"127.0.0.1:{srv.server_port}").stdout
+    finally:
+        srv.shutdown()
+        srv.server_close()
+    assert "NOT whole" in out and "is 3 entries, this copy has 2" in out, out
+    assert "NOT whole" in b.cli("list").stdout
+    assert "NOT whole" in b.cli("read", task).stdout
+
+
+def test_an_end_from_an_earlier_pull_does_not_check(pair):
+    """A box that keeps an old answer -- its signed end of two entries -- and serves it again after
+    the third was written: the end was signed for another pull's nonce."""
+    a, b = pair
+    a.open_page()
+    task = _task(a.cli("create", "Replay", "--with", "Bob").stdout)
+    a.cli("write", task, "entry 1")
+    a.cli("write", task, "entry 2")
+    _wait_box(a)
+    kept = {}
+
+    def keep(got):
+        kept.setdefault("old", json.loads(json.dumps(got)))
+        return got
+    srv = _proxy(a, keep)
+    try:
+        b.cli("pull", "--from", "Ana", "--at", f"127.0.0.1:{srv.server_port}")
+    finally:
+        srv.shutdown()
+        srv.server_close()
+    a.cli("write", task, "entry 3")
+    reg = b.dir / "shared" / "registry.json"
+    data = json.loads(reg.read_text())
+    for v in data["joined"].values():                 # as if this copy were new: pulled from 0
+        v.update(entries=[], ok=[], end={})
+    reg.write_text(json.dumps(data))
+    srv = _proxy(a, lambda got: kept["old"])
+    try:
+        out = b.cli("pull", "--from", "Ana", "--at", f"127.0.0.1:{srv.server_port}").stdout
+    finally:
+        srv.shutdown()
+        srv.server_close()
+    assert "does not check against the key of Ana" in out, out
+    assert "whole:" not in b.cli("list").stdout
+
+
+def test_a_box_older_than_the_end_says_nothing_and_that_is_said(pair):
+    a, b = pair
+    _three(a)
+
+    def old(got):
+        for t in got.get("tasks", []):
+            t.pop("head", None)
+        return got
+    srv = _proxy(a, old)
+    try:
+        out = b.cli("pull", "--from", "Ana", "--at", f"127.0.0.1:{srv.server_port}").stdout
+    finally:
+        srv.shutdown()
+        srv.server_close()
+    assert "does not say where the task ends" in out, out
+    assert "whole:" not in b.cli("list").stdout
+
+
+def test_an_older_friend_ignores_the_end(pair, mod):
+    """The other direction: a 3.51 friend's pull reads only the keys it knows, so the new `head` in
+    the answer costs it nothing (pull_from of 3.51.1 skips unknown keys; held here by the shape)."""
+    a, b = pair
+    _three(a)
+    old = subprocess.run(["git", "-C", str(ROOT), "show", "v3.51.1:tools/baton_shared.py"],
+                         capture_output=True, text=True)
+    if old.returncode != 0:
+        pytest.skip("no v3.51.1 tag in this checkout")
+    arch = subprocess.run(["git", "-C", str(ROOT), "archive", "v3.51.1", "tools", "hooks"],
+                          capture_output=True, check=True).stdout
+    import io
+    import tarfile
+    kw = {"filter": "data"} if hasattr(tarfile, "data_filter") else {}
+    tarfile.open(fileobj=io.BytesIO(arch)).extractall(b.dir / "old", **kw)
+    tool = b.dir / "old" / "tools" / "baton_shared.py"
+    out = subprocess.run([sys.executable, str(tool), "pull", "--from", "Ana", "--at",
+                          f"{a.box[0]}:{a.box[1]}"], capture_output=True, text=True, env=b.env, timeout=120)
+    assert out.returncode == 0 and "3 new entries" in out.stdout, (out.stdout, out.stderr)
