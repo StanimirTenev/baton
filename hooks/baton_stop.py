@@ -1997,6 +1997,42 @@ def _count(**kinds) -> None:
         pass          # counting is a courtesy; never a reason to fail the session
 
 
+# Row 274 (Karthikeyan Subramanian, LinkedIn 08.12): a moved `done_when` went only to the next
+# board, for the agent to pass on. When the entry written in this turn says the work is done and
+# the goal moved since the board SessionStart recorded, the human sees both lines now, from Stop,
+# without a block. "Says done": the header's state is finished/done/closed, or the new entry's
+# heading has a word for done. Once a session per folder and goal.
+GOAL_SAID = 160
+_DONE_WORD = re.compile(r"(?i)\b(?:done|finished|complete[d]?|shipped|ready)\b|готов|завърш|приключ")
+
+
+def goal_moved_at_done(root: Path, name: str, asked: set) -> list:
+    """(folder, old done_when, new done_when, new hash) for the folders written in this turn."""
+    ss = _ss()
+    try:
+        goals = json.loads(ss._state_file().read_text("utf-8")).get("goals") or {}
+    except Exception:
+        return []
+    out = []
+    for f in sorted(set(TOPPED)):
+        was = goals.get(str(root / f)) if isinstance(goals.get(str(root / f)), dict) else {}
+        old = was.get("done_when") if isinstance(was.get("done_when"), dict) else None
+        if not old:
+            continue
+        text = (root / f / name).read_text("utf-8-sig", errors="replace")
+        fm = _parser()(text)
+        want = str(fm.get("done_when") or "").strip()
+        h = ss._goal_hash(want)
+        if old.get("h") in (h, ss._goal_hash("")) or f"goal:{f}:{h}" in asked:
+            continue
+        top = top_entry(text)
+        if not (str(fm.get("state") or "") in ("finished", "done", "closed")
+                or (top and _DONE_WORD.search(top[0]))):
+            continue
+        out.append((f, " ".join(str(old.get("text") or "").split()), " ".join(want.split()), h))
+    return out
+
+
 HANDED_BACK_AGAIN = "handback:2"     # in the session's asked set: this turn's second is spent
 
 
@@ -2470,6 +2506,17 @@ def main() -> int:
     if LOST or FORGOT:    # row 37: to the human, once (the memory has moved on); never a hand-back
         note = {"systemMessage": " ".join(filter(None, (note.get("systemMessage"),
                                                          lost_note(LOST, FORGOT))))}
+    try:
+        moved = goal_moved_at_done(root, name, asked)
+    except Exception:
+        moved = []            # a check that cannot read must not cost the session
+    if moved:
+        tested.append("Baton: the work is called done, and the goal it is judged by moved since "
+                      "the session's board -- " + "; ".join(
+                          f"{f}: done_when was \"{o[:GOAL_SAID]}\", now "
+                          + (f"\"{w[:GOAL_SAID]}\"" if w else "none") for f, o, w, _ in moved)
+                      + ". Check the work against the old line too before accepting it.")
+        _remember(session, _already_asked(session) | {f"goal:{f}:{h}" for f, _, _, h in moved})
     if tested:
         note = {"systemMessage": " ".join(filter(None, (note.get("systemMessage"), *tested)))}
     if (not stale and not open_ended and not ahead and not typed and not thin and not claims
