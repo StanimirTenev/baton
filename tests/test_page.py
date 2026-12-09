@@ -15,7 +15,9 @@ import os
 import shutil
 import subprocess
 import sys
+import threading
 import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
@@ -237,10 +239,19 @@ def test_sessions_starting_together_share_one_server(tmp_path):
         urls = list(pool.map(lambda _: _ensure(tmp_path)["url"], range(6)))
     assert len(set(urls)) == 1, urls
     assert urls[0] == _page(tmp_path)["url"]
-    time.sleep(0.5)
-    found = subprocess.run(["pgrep", "-f", f"baton_page.py --serve --no-open --quiet --identity {tmp_path / 'identity'} "],
-                           capture_output=True, text=True).stdout.split()
+    # Row 269: the starts that lost the race give way and exit, but under load (16-20) one was
+    # still alive after the 0.5 s this waited -- starting Python, or waiting on the lock. Not a
+    # second server: it never answers and never writes the state. Wait for them to go; the one left
+    # must be the server the state names.
+    end, found = time.time() + 15, []
+    while time.time() < end:
+        found = subprocess.run(["pgrep", "-f", f"baton_page.py --serve --no-open --quiet --identity {tmp_path / 'identity'} "],
+                               capture_output=True, text=True).stdout.split()
+        if len(found) <= 1:
+            break
+        time.sleep(0.2)
     assert found == [str(_page(tmp_path)["pid"])], found
+    assert urls[0] == _page(tmp_path)["url"], "the state was written over while the others went"
 
 
 def test_a_server_of_another_version_gives_way(tmp_path):
@@ -550,3 +561,44 @@ def test_an_inviter_waiting_for_a_reply_is_told_how_to_reopen_the_page(page, tmp
                      BATON_IDENTITY=str(tmp_path / "a" / "identity"))
     assert "--open" in ctx and "ZEBRA" not in json.dumps(got, ensure_ascii=False)
     assert "invitation" not in got["systemMessage"]
+
+
+def test_a_server_that_is_still_starting_is_not_replaced(tmp_path):
+    """ZA-OPRAVYANE row 269: `test_sessions_starting_together_share_one_server` failed under load
+    (3 servers instead of 1, on v3.51.0 and 3.51.1). In the code, not the test: a server writes
+    its state inside the lock, then opens its box before it answers; a second start in that gap
+    pinged it for 1 s, took the silence for no server, and started another over it. Here: a server
+    that has written its state and answers only after 2.5 s."""
+    class Slow(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_GET(self):
+            time.sleep(max(0.0, ready - time.time()))      # silent while it starts, then quick
+            data = json.dumps({"ok": True, "version": "9.9.9"}).encode()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+    ready = time.time() + 2.5
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), Slow)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        port = srv.server_port
+        (tmp_path / "baton.page.json").write_text(json.dumps({
+            "pid": os.getpid(), "port": port, "ticket": "t" * 32,
+            "url": f"http://127.0.0.1:{port}/{'t' * 32}/", "version": "9.9.9",
+            "started": time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime())}), "utf-8")
+        got = _ensure(tmp_path)
+        assert got["url"] == f"http://127.0.0.1:{port}/{'t' * 32}/", got
+        assert _page(tmp_path)["port"] == port, "the starting server's state was written over"
+    finally:
+        srv.shutdown()
+        srv.server_close()
+        if _page(tmp_path)["port"] == port:      # the fake's pid is this one: the teardown kills it
+            (tmp_path / "baton.page.json").unlink()
+        for pid in _page_processes(tmp_path):
+            try:
+                os.kill(int(pid), 15)
+            except (OSError, ValueError):
+                pass

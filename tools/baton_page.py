@@ -1361,12 +1361,35 @@ class Server(ThreadingHTTPServer):
                 return
 
 
+# Row 269: two sessions starting together made two servers under load (3 of them once, in the
+# suite). A server writes its state inside the lock, then opens its box before it answers; the
+# next start pinged it for 1 s in that gap, took the silence for no server and started another over
+# it. A state written in the last STARTING s is a server still starting: it is given until
+# STARTING_WAIT (under the lock's own 5 s) to answer before it is taken for gone.
+STARTING, STARTING_WAIT = 10.0, 4.0
+
+
+def _starting(path: Path) -> dict | None:
+    try:
+        if time.time() - path.stat().st_mtime > STARTING:
+            return None
+    except OSError:
+        return None
+    end = time.time() + STARTING_WAIT
+    while time.time() < end:
+        st = live()
+        if st:
+            return st
+        time.sleep(0.1)
+    return None
+
+
 def serve(cfg: Config, open_it: bool, quiet: bool = False) -> int:
     """Run the one server of this install here, or say the link of the one already running."""
     path = state_path()
     try:
         with FileLock(path.with_name("baton.page.lock")):
-            st = live()
+            st = live() or _starting(path)
             if st and st.get("running") == cfg.version:
                 if not quiet:
                     print(st["url"], flush=True)
