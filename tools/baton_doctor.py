@@ -16,7 +16,7 @@ from __future__ import annotations
 import json
 import os
 import sys
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 
 HOOKS = (
@@ -197,7 +197,31 @@ def handback(where: Path) -> str | None:
             f"{rec.get('passed', 0)}, turn ended without the second Stop: {rec.get('unresolved', 0)}."
             "\n   (Counted by folder, not by turn. Stop hands a turn back at "
             "most twice (since v3.29.0); \"passed\" is a folder still without an entry after that. "
-            "The last is a turn interrupted after its hand-back, counted since v3.50.0.)")
+            "The last is a turn interrupted after its hand-back, counted since v3.50.0.)"
+            + "\n   " + by_week(rec.get("days")))
+
+
+def by_week(days) -> str:
+    """Row 270: the counts by ISO week, from the per-day record Stop keeps since v3.52.0. The
+    totals before it are not spread over weeks: they have no dates."""
+    weeks: dict = {}
+    for day, counts in (days.items() if isinstance(days, dict) else ()):
+        try:
+            y, w, _ = date.fromisoformat(day).isocalendar()
+        except (TypeError, ValueError):
+            continue
+        if not isinstance(counts, dict):
+            continue
+        acc = weeks.setdefault(f"{y}-W{w:02d}", {})
+        for k, n in counts.items():
+            if isinstance(n, int):
+                acc[k] = acc.get(k, 0) + n
+    if not weeks:
+        return "By week: none counted yet (counted by day since v3.52.0)."
+    return ("By week (counted by day since v3.52.0) -- " + "; ".join(
+        f"{w}: handed back {c.get('handed_back', 0)} (recorded after {c.get('recorded_after', 0)}, "
+        f"passed {c.get('passed', 0)}), written unasked {c.get('unasked', 0)}"
+        for w, c in sorted(weeks.items())[-12:]) + ".")
 
 
 def lesson_l2(where: Path) -> str | None:

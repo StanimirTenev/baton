@@ -1969,15 +1969,25 @@ def _remember(session: str, asked: set) -> None:
 # handed back and then let through with `stop_hook_active` left no trace. Three numbers, kept
 # with the lessons: entries the agent wrote unasked; turns handed back for unrecorded work; and
 # of those, recorded on the second try or passed without an entry. /baton-doctor shows them.
+# Row 270 (Pavel Veselov in X, 06.12: "does the hand-back count drop over time, or stay flat?"):
+# the totals could not say. Since v3.52.0 each count is also kept under its day, `days`, a year of
+# days at most; the doctor adds them up by week.
+DAYS_KEPT = 366
+
+
 def _count(**kinds) -> None:
     try:
         ss = _ss()
         state = ss.lessons_load()
         rec = state.setdefault("handback", {})
+        days = rec.get("days") if isinstance(rec.get("days"), dict) else {}
+        today = days.setdefault(datetime.now().date().isoformat(), {})
         for kind, n in kinds.items():
             if n:
                 rec[kind] = rec.get(kind, 0) + n
+                today[kind] = today.get(kind, 0) + n
         if any(kinds.values()):
+            rec["days"] = {d: days[d] for d in sorted(days)[-DAYS_KEPT:] if days[d]}
             rec.setdefault("since", datetime.now().isoformat(timespec="minutes"))
             ss.lessons_save(state)
     except Exception:
