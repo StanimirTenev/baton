@@ -46,8 +46,9 @@ What changed in each version of [Baton](README.md), newest first. The notes of a
   state written, its box opening) did not answer the next start's 1 s ping and another was started
   over it. A state written in the last 10 s now gets up to 4 s to answer. The suite's test for it
   failed under load; it also waits now for the starts that lost the race to exit.
-- **Checked, nothing to wire** (row 284): Codex CLI 0.169.0 and Gemini CLI 0.68.0 show no hook
-  event for a turn ended by an API error or a limit, so the StopFailure stub stays Claude Code only.
+- **Checked, nothing to wire** (row 284): in the hook event names of the installed Codex CLI 0.169.0
+  and Gemini CLI 0.68.0 (read from their builds, not from a live run) there is none for a turn ended
+  by an API error or a limit, so the StopFailure stub stays Claude Code only.
 
 **v3.51.1** — a Windows key made before 3.51 is repaired when it signs
 
