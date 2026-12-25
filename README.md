@@ -88,6 +88,7 @@ or that it crashed.
 
 ## News
 
+- **2026-12-25, v3.52.1** -- the board no longer goes missing on a task root with many files: each folder is walked once, and `.batonignore` lines make it faster, not slower.
 - **2026-12-09, v3.52.0** -- the hand-backs by week, why a turn was cut off (Claude Code's new `Interrupt` event), a shared copy says whether it reaches the owner's signed end, a hook run that got no event is shown, a goal moved at "done" goes to you, notes before a write to Baton's own hooks and into an unread task.
 
 - **2026-12-06, v3.51.1** -- on Windows a key made before 3.51 is repaired when it signs (owner-only with `icacls`), and tried again.
