@@ -163,25 +163,36 @@ def pulled_files(folder: Path) -> dict:
     return {str(k): v for k, v in data.items() if isinstance(v, int)} if isinstance(data, dict) else {}
 
 
+def _matcher(patterns: list[str]):
+    """One compiled test for "any of these globs matches the path or the name", as fnmatch reads
+    them. fnmatch called per pattern and per file was most of SessionStart's time (2026-12-25)."""
+    if not patterns:
+        return lambda rel, name: False
+    match = re.compile("|".join(fnmatch.translate(os.path.normcase(p)) for p in patterns)).match
+    return lambda rel, name: bool(match(os.path.normcase(rel)) or match(os.path.normcase(name)))
+
+
 def work_files(folder: Path, logbook: str):
     """(path relative to the folder, full path) of every work file: not the logbook, not a
     dotfile, nothing in SKIP_DIRS or a folder a `dir/` line names, nothing .batonignore matches,
     nothing a sync checked out and nobody changed since (.baton-pulled).
     Stops after WALK_CAP files and adds the folder to TRUNCATED."""
     patterns = ignore_patterns(folder)
-    dirs = _dir_patterns(patterns)
+    # A `dir/` line is settled once, when the walk leaves the folder out; asking it again for
+    # every file under the folders that stay cost more than the walk itself (2026-12-25).
+    dir_ignored = _matcher(_dir_patterns(patterns))
+    file_ignored = _matcher([p for p in patterns if not p.endswith("/")])
     pulled = pulled_files(folder)
     count = 0
     for dirpath, dirnames, filenames in os.walk(folder):
         here = os.path.relpath(dirpath, folder)
         dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS and not d.startswith(".")
-                       and not (dirs and _dir_ignored(
-                           d if here == "." else os.path.join(here, d), d, dirs))]
+                       and not dir_ignored(d if here == "." else os.path.join(here, d), d)]
         for name in filenames:
             if name == logbook or name.startswith("."):
                 continue
             rel = name if here == "." else os.path.join(here, name)
-            if is_ignored(rel, name, patterns):
+            if file_ignored(rel, name):
                 continue
             key = rel.replace(os.sep, "/")
             if key in pulled:
@@ -219,15 +230,23 @@ def config() -> tuple[Path, str]:
     return _baton.config(_local_file)
 
 
-def newest_work(folder: Path, logbook: str) -> tuple[float, str]:
-    """Newest work-file mtime in the folder, and that file's name. Skips the logbook,
-    dotfiles, SKIP_DIRS, and anything matched by the folder's .batonignore -- see work_files."""
-    newest, newest_name = 0.0, ""
+def stamped_files(folder: Path, logbook: str) -> list[tuple[float, str]]:
+    """(mtime, relative path) of every work file, from one walk -- see work_files."""
+    found = []
     for rel, path in work_files(folder, logbook):
         try:
-            m = os.stat(path).st_mtime
+            found.append((os.stat(path).st_mtime, rel))
         except OSError:
             continue
+    return found
+
+
+def newest_work(folder: Path, logbook: str, stamped: list | None = None) -> tuple[float, str]:
+    """Newest work-file mtime in the folder, and that file's name. Skips the logbook,
+    dotfiles, SKIP_DIRS, and anything matched by the folder's .batonignore -- see work_files.
+    `stamped`: a walk already made (stamped_files), so the folder is not walked again."""
+    newest, newest_name = 0.0, ""
+    for m, rel in stamped_files(folder, logbook) if stamped is None else stamped:
         if m > newest:
             newest, newest_name = m, rel
     return newest, newest_name
@@ -236,17 +255,11 @@ def newest_work(folder: Path, logbook: str) -> tuple[float, str]:
 NAMED_MAX = 5      # files named per unrecorded folder (row 98); the rest are counted
 
 
-def newer_files(folder: Path, logbook: str, after: float) -> list[str]:
+def newer_files(folder: Path, logbook: str, after: float, stamped: list | None = None) -> list[str]:
     """The work files saved after `after`, newest first: the same files newest_work looks at."""
-    found = []
-    for rel, path in work_files(folder, logbook):
-        try:
-            m = os.stat(path).st_mtime
-        except OSError:
-            continue
-        if m > after:
-            found.append((m, rel))
-    return [rel for _, rel in sorted(found, reverse=True)]
+    if stamped is None:
+        stamped = stamped_files(folder, logbook)
+    return [rel for _, rel in sorted((x for x in stamped if x[0] > after), reverse=True)]
 
 
 def _named(files: list[str]) -> str:
@@ -639,7 +652,8 @@ def unrecorded(root: Path, name: str, since: float | None = None,
             pass
     for folder in _ss().task_folders(root):
         logbook = folder / name
-        work, newest_name = newest_work(folder, name)
+        stamped = stamped_files(folder, name)        # one walk for all three questions below
+        work, newest_name = newest_work(folder, name, stamped)
         if work == 0.0:
             continue
         before = len(REWRITTEN)
@@ -647,14 +661,14 @@ def unrecorded(root: Path, name: str, since: float | None = None,
         if since is not None and len(REWRITTEN) > before and logbook.stat().st_mtime < since:
             REWRITTEN.pop()               # rewritten before this session: not this session's
         if since is None and work > logged and logbook.is_file():
-            AHEAD[folder.name] = newer_files(folder, name, logged) or [newest_name]
+            AHEAD[folder.name] = newer_files(folder, name, logged, stamped) or [newest_name]
         # Newer than the logbook at all -- but leave alone what is being written now.
         if since is not None and work < since:
             continue
         if work > logged and (time.time() - work) > GRACE_SECONDS:
             # Every file newer than the record, not only the newest: a session cut short with six
             # files told the agent of one (row 98, Abuzar Zaidi, 27.10).
-            files = newer_files(folder, name, max(logged, since or 0.0)) or [newest_name]
+            files = newer_files(folder, name, max(logged, since or 0.0), stamped) or [newest_name]
             if since is not None and transcript:
                 calls = session_calls(transcript)
                 # Row 165 (D6): a session with no tool call cannot have written the entry its

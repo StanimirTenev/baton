@@ -2,6 +2,23 @@
 
 What changed in each version of [Baton](README.md), newest first. The notes of a version are also its GitHub release notes.
 
+**v3.52.1** — the board no longer goes missing on a task root with many files
+
+- **Each task folder is walked once, and its ignore lines are read once.** Row 290: after a restart
+  on a machine with 1.5 million files under its task root, Claude Code cancelled SessionStart at the
+  20 s limit, and the human saw no board. Two causes: a folder with work newer than its logbook was
+  walked up to three times, and every file was tested against every `.batonignore` line again for
+  each folder above it. So naming the data folders, as the board advises, made it slower there
+  (about 12.5 s to 15.5 s), because the walk then read on instead of stopping at 10,000 files.
+  Measured on that machine, one after the other: 14.7-19.9 s before, 3.1-4.0 s after, and the
+  board's text was the same byte for byte. Stop uses the same walk.
+- Not changed: what is ignored, the 10,000-file cap, the 20 s limit. A root far larger still can
+  still reach the limit.
+- **Not fixed yet: the doctor can say a cancelled hook ran.** Row 291: when Claude Code cancels a
+  hook that then finishes anyway, the heartbeat is written and `/baton-doctor` shows ✅, though the
+  human saw nothing.
+- Measured on Linux only, by running the hook by hand; not yet seen in a restarted session.
+
 **v3.52.0** — the hand-backs by week, why a turn was cut off, and where a shared task ends
 
 - **The hand-back counts are kept by day.** Row 270, a question in X: "does the hand-back count
