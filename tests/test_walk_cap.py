@@ -168,3 +168,30 @@ def test_both_hooks_say_so_through_their_entry_points(tmp_path):
                            capture_output=True, text=True, env=env)
     assert start.returncode == 0, start.stderr
     assert "not read to the end" in start.stdout and "big" in start.stdout
+
+
+def test_one_check_walks_a_task_folder_once(tmp_path, monkeypatch):
+    """2026-12-25: a folder with newer work was walked up to three times, and SessionStart was
+    cancelled at its 20 s limit -- the human saw no board."""
+    folder = _task(tmp_path)
+    walks = []
+    real = bs.work_files
+    monkeypatch.setattr(bs, "work_files", lambda f, n: (walks.append(f), real(f, n))[1])
+    assert bs.unrecorded(tmp_path, "LOGBOOK.md") != []
+    assert walks == [folder]
+
+
+def test_the_walk_keeps_what_is_ignored_keeps(tmp_path):
+    """The walk settles `dir/` lines once per folder; the answer is is_ignored's, file by file."""
+    folder = _task(tmp_path)
+    for rel in ("a.log", "keep.txt", "out/x.txt", "deep/out/y.txt", "deep/z.log", "p1/raw/k.txt",
+                "p1/k.txt", "deep/[b].txt"):
+        (folder / rel).parent.mkdir(parents=True, exist_ok=True)
+        (folder / rel).write_text("x", "utf-8")
+    (folder / ".batonignore").write_text("*.log\nout/\n*/raw/\ndeep/z*\n[[]b].txt\n", "utf-8")
+    patterns = bs.ignore_patterns(folder)
+    every = [str(p.relative_to(folder)) for p in folder.rglob("*")
+             if p.is_file() and p.name not in ("LOGBOOK.md", ".batonignore")]
+    expected = {r for r in every if not bs.is_ignored(r, os.path.basename(r), patterns)}
+    assert {rel for rel, _ in bs.work_files(folder, "LOGBOOK.md")} == expected
+    assert expected == {"keep.txt", os.path.join("p1", "k.txt")}
